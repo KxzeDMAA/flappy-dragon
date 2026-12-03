@@ -1,17 +1,79 @@
-# Flappy Dragon
+# 🐉 Flappy Dragon
 
-Petit jeu rétro fantasy en pixel art, 100 % HTML/CSS/JS (tout est dessiné dans un canvas, sans image).
+> Prends ton envol à travers un royaume de châteaux enchantés !
 
-**Jouer : https://kxzedmaa.github.io/flappy-dragon/**
+**Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
-## Commandes
-- Clic, toucher ou **Espace** / **flèche haut** : battre des ailes
-- **M** ou le bouton en haut à droite : couper / remettre le son
+### ▶️ [Jouer maintenant](https://kxzedmaa.github.io/flappy-dragon/)
 
-## Règles
-- +1 point par tour passée
-- Rubis : +2, saphir : +5
-- Bouclier (rare) : protège d'une collision
-- Médailles : bronze (10), argent (30), or (60), légendaire (100)
+Aucune installation : le jeu se lance directement dans le navigateur, sur **ordinateur comme sur mobile**.
 
-Les réglages du jeu (gravité, vitesse, écarts…) sont dans l'objet `CFG` en haut de `game.js`.
+---
+
+## 🎮 Comment jouer
+
+| Action | Ordinateur | Mobile |
+|---|---|---|
+| Battre des ailes | Clic, **Espace** ou **↑** | Toucher l'écran |
+| Couper / remettre le son | Touche **M** ou bouton *SON* | Bouton *SON* |
+
+Le principe est simple, la maîtrise beaucoup moins : chaque battement d'ailes fait monter le dragon, et la gravité le ramène vers le sol. Touche une tour ou le sol… et c'est la chute !
+
+## ⭐ Points et bonus
+
+| Élément | Effet |
+|---|---|
+| 🏰 Tour passée | **+1 point** |
+| ❤️ Rubis | **+2 points** |
+| 💎 Saphir (plus rare) | **+5 points** |
+| 🛡️ Bouclier (très rare) | Protège d'**une** collision, puis quelques instants d'invincibilité |
+
+La difficulté augmente doucement au fil de la partie : le défilement accélère et les passages entre les tours se resserrent.
+
+## 🏅 Médailles
+
+À la fin de chaque partie, ton score te rapporte une médaille :
+
+| Médaille | Score requis |
+|---|---|
+| 🥉 Bronze | 10 points |
+| 🥈 Argent | 30 points |
+| 🥇 Or | 60 points |
+| 🌈 Légendaire | 100 points |
+
+Ton **meilleur score** est sauvegardé automatiquement dans ton navigateur. Sauras-tu le battre ?
+
+## ✨ Ce qui rend le jeu vivant
+
+- **Un décor en parallaxe** : ciel violet étoilé qui scintille, lune, montagnes enneigées, châteaux illuminés et forêt de sapins qui défilent à des vitesses différentes pour donner de la profondeur.
+- **Un dragon animé** qui bat des ailes et s'incline selon sa vitesse.
+- **Des effets satisfaisants** : particules à chaque battement d'ailes et à chaque gemme, tremblement d'écran et flash à la mort, score qui « pop » quand il augmente.
+- **Des sons 8-bit** générés en direct, façon console rétro.
+- **Un écran adaptatif** : le jeu s'ajuste à toutes les tailles d'écran, en paysage comme en portrait.
+
+## 🛠️ Fabrication
+
+Le jeu est écrit en **HTML, CSS et JavaScript**, sans aucune bibliothèque ni image externe :
+
+- tout le pixel art (dragon, tours, gemmes, décor) est **dessiné par le code** dans un canvas ;
+- les sons sont **synthétisés** avec la Web Audio API ;
+- la police rétro est *Press Start 2P* (Google Fonts).
+
+```
+index.html   → la page du jeu
+style.css    → l'affichage plein écran en pixels nets
+game.js      → tout le jeu : dessin, physique, sons, écrans
+```
+
+### Lancer le jeu chez soi
+
+1. Télécharge le projet (**Code → Download ZIP**) et décompresse-le.
+2. Ouvre `index.html` dans ton navigateur.
+
+### Modifier le jeu
+
+Tous les réglages (gravité, force du battement d'ailes, vitesse, écart entre les tours, rareté des bonus…) sont regroupés dans l'objet `CFG` en haut de `game.js`. Change une valeur, recharge la page, et teste !
+
+---
+
+Bon vol, et que les vents te soient favorables ! 🐉
