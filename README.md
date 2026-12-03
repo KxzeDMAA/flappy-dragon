@@ -65,14 +65,11 @@ style.css    → l'affichage plein écran en pixels nets
 game.js      → tout le jeu : dessin, physique, sons, écrans
 ```
 
-### Lancer le jeu chez soi
+## © Droits d'auteur
 
-1. Télécharge le projet (**Code → Download ZIP**) et décompresse-le.
-2. Ouvre `index.html` dans ton navigateur.
+**Flappy Dragon © 2026 KxzeDMAA — tous droits réservés.**
 
-### Modifier le jeu
-
-Tous les réglages (gravité, force du battement d'ailes, vitesse, écart entre les tours, rareté des bonus…) sont regroupés dans l'objet `CFG` en haut de `game.js`. Change une valeur, recharge la page, et teste !
+Tu peux jouer librement au jeu à son [adresse officielle](https://kxzedmaa.github.io/flappy-dragon/). En revanche, il est interdit de copier, modifier, republier ou réutiliser le jeu (ou une partie de son code, de ses graphismes ou de ses sons) sans l'autorisation écrite de l'auteur. Voir le fichier [LICENSE](LICENSE).
 
 ---
 

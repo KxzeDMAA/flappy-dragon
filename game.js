@@ -746,6 +746,7 @@ function drawTitle() {
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
+  text('(C) 2026 KXZEDMAA', W / 2, groundY - 14, 8, '#ffd23f'); // signature de l'auteur
   text('CLIC/ESPACE/TOUCHER', W / 2, groundY + 10, 8, '#e0d4ff');
 }
 
