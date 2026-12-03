@@ -1,0 +1,876 @@
+'use strict';
+/* ==============================================================
+   FLAPPY DRAGON — jeu rétro fantasy en pixel art
+   ---------------------------------------------------------------
+   Tout est dessiné dans un PETIT canvas (ex. 180 x 256 pixels),
+   puis le CSS l'agrandit avec "image-rendering: pixelated".
+   Chaque pixel logique devient donc un gros pixel bien net.
+   ============================================================== */
+
+/* ---------- 1. Réglages du jeu ---------- */
+const CFG = {
+  BASE_H: 256,          // hauteur logique minimale (en pixels "jeu")
+  MIN_W: 180,           // largeur logique minimale (écrans en portrait)
+  GROUND_H: 24,         // hauteur du sol
+  GRAVITY: 640,         // gravité (px/s²)
+  FLAP: -200,           // vitesse verticale donnée par un battement d'ailes
+  MAX_FALL: 290,        // vitesse de chute maximale
+  TOWER_W: 26,          // largeur d'une tour
+  TOWER_SPACING: 120,   // distance horizontale entre deux tours
+  SPEED_START: 62,      // vitesse de défilement au départ
+  SPEED_MAX: 105,       // vitesse maximale
+  GAP_START: 86,        // écart vertical entre les tours au départ
+  GAP_MIN: 60,          // écart minimal
+  GEM_CHANCE: 0.6,      // chance d'avoir une gemme entre deux tours
+  SHIELD_CHANCE: 0.07,  // chance (rare) d'avoir un bouclier à la place
+};
+
+// Médailles, de la meilleure à la moins bonne
+const MEDALS = [
+  { min: 100, name: 'LEGENDAIRE', color: '#b86cff', dark: '#4a1f80' },
+  { min: 60,  name: 'OR',         color: '#ffd23f', dark: '#9a6b00' },
+  { min: 30,  name: 'ARGENT',     color: '#d8dce8', dark: '#6f7490' },
+  { min: 10,  name: 'BRONZE',     color: '#d98a4a', dark: '#6e3a1a' },
+];
+
+/* ---------- 2. Petits utilitaires ---------- */
+const rand  = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick  = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// Crée un canvas hors-écran (pour pré-dessiner des éléments une seule fois)
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  return [c, g];
+}
+
+// Disque "pixel" (sans anti-aliasing) : une ligne horizontale par rangée
+function pixelCircle(g, cx, cy, r, color) {
+  g.fillStyle = color;
+  for (let dy = -r; dy <= r; dy++) {
+    const w = Math.floor(Math.sqrt(r * r - dy * dy));
+    g.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
+  }
+}
+
+// Cercle "pixel" en pointillés (pour les auras / bulles)
+function pixelRing(g, cx, cy, r, color, phase = 0) {
+  g.fillStyle = color;
+  const n = Math.round(r * 5);
+  for (let i = 0; i < n; i++) {
+    if ((i + Math.floor(phase)) % 5 === 0) continue; // petits trous qui tournent
+    const a = (i / n) * Math.PI * 2;
+    g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+  }
+}
+
+// Dessine un sprite décrit par des lignes de caractères + une palette
+function drawPixels(g, rows, x, y, palette) {
+  rows.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const col = palette[row[i]];
+      if (col) { g.fillStyle = col; g.fillRect(x + i, y + j, 1, 1); }
+    }
+  });
+}
+function spriteCanvas(rows, palette) {
+  const [c, g] = makeCanvas(rows[0].length, rows.length);
+  drawPixels(g, rows, 0, 0, palette);
+  return c;
+}
+
+// Somme de sinus "bouclante" sur LAYER_W pixels (pour des décors qui se répètent)
+const LAYER_W = 512;
+function tileWave(x, waves) {
+  return waves.reduce((s, [amp, k, ph]) => s + amp * Math.sin((x / LAYER_W) * Math.PI * 2 * k + ph), 0);
+}
+
+// Mélange de couleurs hex (pour le dégradé du ciel)
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mixColor(a, b, t) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
+}
+
+/* ---------- 3. Sprites en pixel art ---------- */
+// Corps du dragon (20 x 16). d=contour, g=vert, b=ventre, e=oeil, k=pupille, h=corne
+const DRAGON_BODY = [
+  '....................',
+  '....................',
+  '....................',
+  '....................',
+  '.............hh.....',
+  '............dggd....',
+  '...........dgggggd..',
+  '...........dggekgggd',
+  '......dddddggggggggd',
+  '....dggggggggbbbbbbd',
+  'd..dggggggggbbbbdd..',
+  'dddgggggggbbbbbd....',
+  '.ddggggggbbbbbd.....',
+  '...ddgggbbbbdd......',
+  '.....dd...dd........',
+  '....dd...dd.........',
+];
+// Trois positions d'ailes (w = membrane), posées par-dessus le corps
+const WING_UP = [
+  '...d................',
+  '...dd...............',
+  '...dwd..............',
+  '...dwwd.............',
+  '...dwwwd............',
+  '...dwwwwd...........',
+  '....dwwwwd..........',
+  '.....dddddd.........',
+];
+const WING_MID = [
+  '..dddd..............',
+  '.dwwwwdd............',
+  '..dwwwwwd...........',
+  '...ddddd............',
+];
+const WING_DOWN = [
+  '.....dddddd.........',
+  '.....dwwwwd.........',
+  '......dwwwd.........',
+  '......dwwd..........',
+  '.......dwd..........',
+  '.......dd...........',
+  '........d...........',
+];
+const DRAGON_PAL = { d: '#1c4a2a', g: '#4fb35a', b: '#f2c14e', w: '#a6e39a', e: '#ffffff', k: '#120a1f', h: '#f3e7c4' };
+
+// Superpose une aile sur le corps à partir de la ligne "start"
+function withWing(body, wing, start) {
+  return body.map((row, j) => {
+    const w = wing[j - start];
+    if (!w) return row;
+    return row.split('').map((ch, i) => (w[i] !== '.' ? w[i] : ch)).join('');
+  });
+}
+const DRAGON_FRAMES = [
+  spriteCanvas(withWing(DRAGON_BODY, WING_UP, 0), DRAGON_PAL),
+  spriteCanvas(withWing(DRAGON_BODY, WING_MID, 6), DRAGON_PAL),
+  spriteCanvas(withWing(DRAGON_BODY, WING_DOWN, 8), DRAGON_PAL),
+];
+
+// Gemmes (7 x 7)
+const GEM_ROWS = ['..ddd..', '.dlwld.', 'dlwllcd', 'dlllccd', '.dlccd.', '..dcd..', '...d...'];
+const GEMS = {
+  ruby:     { value: 2, colors: ['#ff4d6d', '#ffffff'], img: spriteCanvas(GEM_ROWS, { d: '#5a0f2a', l: '#ff4d6d', w: '#ffffff', c: '#c9184a' }) },
+  sapphire: { value: 5, colors: ['#4dc3ff', '#ffffff'], img: spriteCanvas(GEM_ROWS, { d: '#0b2a5a', l: '#4dc3ff', w: '#ffffff', c: '#1f6fd1' }) },
+};
+
+// Petit blason pour le power-up bouclier (7 x 8)
+const SHIELD_IMG = spriteCanvas(
+  ['ddddddd', 'dsswssd', 'dswsssd', 'dsssssd', 'dsssssd', '.dsssd.', '..dsd..', '...d...'],
+  { d: '#0d3b4f', s: '#6fe3ff', w: '#ffffff' }
+);
+
+// Étoile au centre des médailles (7 x 7)
+const STAR_ROWS = ['...d...', '...d...', 'ddddddd', '.ddddd.', '..ddd..', '.dd.dd.', 'd.....d'];
+
+/* ---------- 4. Décors pré-dessinés (une seule fois) ---------- */
+
+// Montagnes lointaines avec neige au sommet
+function buildMountains() {
+  const h = 160, [c, g] = makeCanvas(LAYER_W, h);
+  for (let x = 0; x < LAYER_W; x++) {
+    const top = Math.round(70 + tileWave(x, [[26, 2, 0.5], [12, 5, 1.3], [6, 11, 2.1], [3, 23, 0.7]]));
+    g.fillStyle = '#3a1f5e'; g.fillRect(x, top, 1, h - top);
+    g.fillStyle = '#5e3b8a'; g.fillRect(x, top, 1, 1);                 // liseré éclairé
+    if (top < 46) { g.fillStyle = '#d9cbef'; g.fillRect(x, top, 1, Math.min(46 - top, 5) + (x % 3)); } // neige
+  }
+  return c;
+}
+
+// Un château en silhouette (rempart + 3 tours à toit pointu, fenêtres allumées)
+function drawCastle(g, cx, base, s, col) {
+  const R = Math.round;
+  const tower = (x, w, th) => {
+    x = R(x); w = R(w); th = R(th);
+    g.fillStyle = col; g.fillRect(x, base - th, w, th + 6);
+    const rh = R(w * 1.3);                              // toit conique
+    for (let i = 0; i < rh; i++) {
+      const rw = Math.max(1, R((w + 2) * (i + 1) / rh));
+      g.fillRect(x + R((w - rw) / 2), base - th - rh + i, rw, 1);
+    }
+    g.fillRect(x + R(w / 2), base - th - rh - 5, 1, 5); // mât
+    g.fillStyle = '#e8483b'; g.fillRect(x + R(w / 2) + 1, base - th - rh - 5, 3, 2); // drapeau
+    g.fillStyle = '#ffcf5a'; g.fillRect(x + R(w / 2) - 1, base - th + 5, 2, 3);      // fenêtre
+  };
+  const kw = R(40 * s), kh = R(26 * s), left = cx - R(kw / 2);
+  g.fillStyle = col; g.fillRect(left, base - kh, kw, kh + 6);           // rempart
+  for (let x = left; x < left + kw; x += 4) g.fillRect(x, base - kh - 3, 2, 3); // créneaux
+  g.fillStyle = '#ffcf5a';
+  for (let i = 0; i < 3; i++) g.fillRect(R(left + 6 + i * kw / 3), base - kh + 8, 2, 2);
+  g.fillStyle = '#12081f'; g.fillRect(cx - 3, base - 8, 6, 14); g.fillRect(cx - 2, base - 9, 4, 1); // porte
+  tower(left - 8, 10 * s, 40 * s);
+  tower(left + kw - 2, 10 * s, 40 * s);
+  tower(cx - R(6 * s), 12 * s, 58 * s);
+}
+
+// Collines + châteaux
+function buildCastles() {
+  const h = 120, [c, g] = makeCanvas(LAYER_W, h), col = '#2a1346';
+  const hill = x => Math.round(96 + tileWave(x, [[7, 3, 0.4], [4, 7, 1.9], [2, 13, 0.3]]));
+  g.fillStyle = col;
+  for (let x = 0; x < LAYER_W; x++) g.fillRect(x, hill(x), 1, h);
+  drawCastle(g, 110, hill(110) + 2, 1, col);
+  drawCastle(g, 360, hill(360) + 2, 0.75, col);
+  return c;
+}
+
+// Forêt de sapins au premier plan
+function buildTrees() {
+  const h = 70, [c, g] = makeCanvas(LAYER_W, h), col = '#170a29';
+  const hill = x => Math.round(48 + tileWave(x, [[5, 4, 0.3], [3, 9, 1.1]]));
+  g.fillStyle = col;
+  for (let x = 0; x < LAYER_W; x++) g.fillRect(x, hill(x), 1, h);
+  const pine = (x, base, th) => {
+    g.fillRect(x, base - 3, 1, 4); // tronc
+    for (let i = 0; i < th; i++) {
+      const w = Math.floor(i * 0.4) - (i % 5 === 4 ? 1 : 0); // petits étages
+      g.fillRect(x - Math.max(0, w), base - 3 - th + i, Math.max(0, w) * 2 + 1, 1);
+    }
+  };
+  for (let x = 4; x < LAYER_W; x += Math.round(rand(9, 18))) {
+    const th = Math.round(rand(12, 26));
+    // dessiné aussi décalé de ±LAYER_W pour que la couche boucle sans coupure
+    for (const ox of [0, LAYER_W, -LAYER_W]) pine(x + ox, hill(x) + 3, th);
+  }
+  return c;
+}
+
+// Remplit une zone de briques de pierre (utilisé pour les tours)
+function brickFill(g, x0, y0, w, h) {
+  g.save();
+  g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+  g.fillStyle = '#2b2540'; g.fillRect(x0, y0, w, h); // mortier
+  for (let r = 0; r * 6 < h; r++) {
+    const y = y0 + r * 6, shift = r % 2 ? -5 : 0;
+    for (let x = x0 + shift; x < x0 + w; x += 10) {
+      g.fillStyle = Math.random() < 0.2 ? '#6d6688' : '#7d77a0'; g.fillRect(x + 1, y + 1, 9, 5);
+      g.fillStyle = '#9a94bd'; g.fillRect(x + 1, y + 1, 9, 1); // reflet
+      g.fillStyle = '#5c5578'; g.fillRect(x + 1, y + 5, 9, 1); // ombre
+    }
+  }
+  // volume "cylindrique" : bord gauche éclairé, bord droit dans l'ombre
+  g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x0, y0, 3, h);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x0 + w - 7, y0, 7, h);
+  g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(x0 + w - 3, y0, 3, h);
+  g.fillStyle = '#140f22'; g.fillRect(x0, y0, 1, h); g.fillRect(x0 + w - 1, y0, 1, h); // contour
+  g.restore();
+}
+
+// Corps des tours (texture verticale) et chapiteau à créneaux
+const TW = CFG.TOWER_W, CAP_W = TW + 8, CAP_H = 12;
+function buildTowerBody() { const [c, g] = makeCanvas(TW, 1024); brickFill(g, 0, 0, TW, 1024); return c; }
+function buildTowerCap() {
+  const [c, g] = makeCanvas(CAP_W, CAP_H);
+  for (let x = 0; x < CAP_W; x += 6) {           // créneaux (merlons)
+    g.fillStyle = '#140f22'; g.fillRect(x, 0, 4, 5);
+    g.fillStyle = '#8a84ad'; g.fillRect(x + 1, 1, 2, 4);
+  }
+  brickFill(g, 0, 4, CAP_W, CAP_H - 4);
+  g.fillStyle = '#140f22'; g.fillRect(0, 4, CAP_W, 1); g.fillRect(0, CAP_H - 1, CAP_W, 1);
+  return c;
+}
+
+// Tuile de sol (herbe + terre + cailloux), 32 px de large, se répète
+function buildGround() {
+  const [c, g] = makeCanvas(32, CFG.GROUND_H);
+  g.fillStyle = '#3b2547'; g.fillRect(0, 0, 32, CFG.GROUND_H);
+  for (let i = 0; i < 14; i++) { g.fillStyle = pick(['#4e3560', '#2c1a38']); g.fillRect(Math.floor(rand(0, 31)), Math.floor(rand(6, CFG.GROUND_H - 1)), 2, 1); }
+  g.fillStyle = '#2f6b42'; g.fillRect(0, 0, 32, 5);
+  g.fillStyle = '#4a9a5c'; g.fillRect(0, 0, 32, 2);
+  for (let x = 0; x < 32; x += 4) { g.fillStyle = '#2f6b42'; g.fillRect(x + 1, 5, 2, 1 + (x % 8 === 0 ? 1 : 0)); } // herbe qui pend
+  g.fillStyle = '#7fd08a'; for (let x = 2; x < 32; x += 7) g.fillRect(x, 0, 1, 1);
+  return c;
+}
+
+// Lune avec cratères
+function buildMoon() {
+  const [c, g] = makeCanvas(30, 30);
+  pixelCircle(g, 15, 15, 12, '#f6ecc9');
+  pixelCircle(g, 11, 12, 2, '#ddd0a5');
+  pixelCircle(g, 19, 18, 3, '#ddd0a5');
+  pixelCircle(g, 18, 9, 1, '#ddd0a5');
+  pixelCircle(g, 10, 20, 1, '#ddd0a5');
+  return c;
+}
+
+const LAYERS = { mountains: buildMountains(), castles: buildCastles(), trees: buildTrees() };
+const TOWER_BODY = buildTowerBody();
+const TOWER_CAP = buildTowerCap();
+const GROUND_TILE = buildGround();
+const MOON = buildMoon();
+
+/* ---------- 5. Sons 8-bit (Web Audio, générés à la volée) ---------- */
+const Sound = {
+  ac: null,
+  muted: false,
+  // Le navigateur exige un geste de l'utilisateur avant de jouer du son
+  init() {
+    if (!this.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ac = new AC();
+    }
+    if (this.ac && this.ac.state === 'suspended') this.ac.resume();
+  },
+  // Un "bip" : oscillateur + enveloppe de volume, avec glissement de fréquence optionnel
+  tone(freq, dur, { type = 'square', to = null, vol = 0.12, delay = 0 } = {}) {
+    if (this.muted || !this.ac) return;
+    const t = this.ac.currentTime + delay;
+    const o = this.ac.createOscillator(), gn = this.ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    gn.gain.setValueAtTime(vol, t);
+    gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(gn).connect(this.ac.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  // Bruit blanc (explosions, chocs)
+  noise(dur, vol = 0.2, delay = 0) {
+    if (this.muted || !this.ac) return;
+    const t = this.ac.currentTime + delay;
+    const buf = this.ac.createBuffer(1, Math.floor(this.ac.sampleRate * dur), this.ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ac.createBufferSource(), gn = this.ac.createGain();
+    src.buffer = buf;
+    gn.gain.setValueAtTime(vol, t);
+    gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(gn).connect(this.ac.destination);
+    src.start(t);
+  },
+  flap()   { this.tone(240, 0.09, { to: 480, vol: 0.06 }); },
+  point()  { this.tone(988, 0.07, { vol: 0.08 }); this.tone(1319, 0.12, { vol: 0.08, delay: 0.07 }); },
+  gem()    { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.09, { type: 'triangle', vol: 0.16, delay: i * 0.05 })); },
+  shield() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.1, { vol: 0.07, delay: i * 0.06 })); },
+  shieldBreak() { this.noise(0.25, 0.18); this.tone(900, 0.3, { to: 150, vol: 0.08 }); },
+  death()  { this.noise(0.45, 0.28); this.tone(440, 0.7, { type: 'sawtooth', to: 40, vol: 0.12, delay: 0.05 }); },
+};
+
+/* ---------- 6. Sauvegarde (localStorage, protégée par try/catch) ---------- */
+function loadNum(key) { try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; } }
+function save(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) { /* stockage indisponible */ } }
+
+/* ---------- 7. État du jeu ---------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 180, H = 256, groundY = 232;
+let stars = [];
+
+const dragon = { x: 60, y: 120, vy: 0, angle: 0, anim: 0, flapT: 0, shield: false, invuln: 0 };
+let state = 'title';          // 'title' | 'play' | 'dying' | 'over'
+let stateTime = 0, time = 0;
+let towers = [], pickups = [], particles = [], floaters = [];
+let score = 0, passed = 0, best = loadNum('flappyDragonBest'), newBest = false, medal = null;
+let scroll = 0, speed = CFG.SPEED_START, shake = 0, flash = 0, scorePop = 0;
+
+/* ---------- 8. Adaptation à la taille de l'écran ---------- */
+function resize() {
+  // On choisit une échelle pour avoir au moins 256 px de haut ET 180 px de large
+  const scale = Math.min(innerHeight / CFG.BASE_H, innerWidth / CFG.MIN_W);
+  W = Math.ceil(innerWidth / scale);
+  H = Math.ceil(innerHeight / scale);
+  canvas.width = W; canvas.height = H;
+  ctx.imageSmoothingEnabled = false;
+  groundY = H - CFG.GROUND_H;
+  dragon.x = clamp(Math.round(W * 0.28), 48, 140);
+  if (state === 'title') dragon.y = Math.round(H * 0.42);
+
+  // Étoiles réparties dans le haut du ciel
+  stars = [];
+  const n = Math.floor((W * groundY) / 220);
+  for (let i = 0; i < n; i++) {
+    stars.push({ x: rand(0, W), y: rand(0, groundY * 0.7), p: rand(0, 6.3), s: rand(1, 4), big: Math.random() < 0.08 });
+  }
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- 9. Effets : particules et textes flottants ---------- */
+function emit(x, y, n, colors, { speed: sp = [30, 90], angle = [0, Math.PI * 2], life = [0.3, 0.7], grav = 0, size = [1, 2] } = {}) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(angle[0], angle[1]), v = rand(sp[0], sp[1]), l = rand(life[0], life[1]);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: l, max: l, grav,
+                     color: pick(colors), size: Math.round(rand(size[0], size[1])) });
+  }
+}
+function floatText(x, y, str, color) { floaters.push({ x, y, str, color, life: 0.9 }); }
+
+/* ---------- 10. Logique de jeu ---------- */
+function startGame() {
+  towers = []; pickups = []; particles = []; floaters = [];
+  score = 0; passed = 0; newBest = false; medal = null;
+  speed = CFG.SPEED_START;
+  Object.assign(dragon, { y: Math.round(H * 0.42), vy: 0, angle: 0, shield: false, invuln: 0 });
+  state = 'play'; stateTime = 0;
+}
+
+function flap() {
+  dragon.vy = CFG.FLAP;
+  dragon.flapT = 0.25;
+  Sound.flap();
+  // petit nuage de poussière magique sous les ailes
+  emit(dragon.x - 5, dragon.y + 3, 5, ['#e9d8ff', '#b39ddb', '#ffffff'],
+       { speed: [15, 45], angle: [Math.PI * 0.5, Math.PI * 1.0], life: [0.25, 0.45] });
+}
+
+// Entrée unique : clic, toucher, espace…
+function press() {
+  Sound.init();
+  if (state === 'title') { startGame(); flap(); }
+  else if (state === 'play') flap();
+  else if (state === 'over' && stateTime > 0.7) { startGame(); flap(); }
+}
+
+// Écart actuel entre les tours (diminue doucement avec le score)
+const currentGap = () => Math.max(CFG.GAP_MIN, CFG.GAP_START - passed * 0.7);
+
+function spawnTower() {
+  const last = towers[towers.length - 1];
+  const gap = currentGap();
+  const minY = gap / 2 + 18, maxY = groundY - gap / 2 - 14;
+  // le passage ne bouge pas trop d'une tour à l'autre (reste jouable)
+  const gapY = last ? clamp(last.gapY + rand(-70, 70), minY, maxY) : rand(minY, maxY);
+  const x = last ? last.x + CFG.TOWER_SPACING : W + 30;
+  towers.push({ x, gapY: Math.round(gapY), gap: Math.round(gap), passed: false, win: Math.random() < 0.6 });
+
+  // Bonus entre la tour précédente et celle-ci
+  if (last) {
+    const px = x - CFG.TOWER_SPACING / 2 + TW / 2;
+    const py = (last.gapY + gapY) / 2 + rand(-10, 10);
+    const shieldOnScreen = pickups.some(p => p.type === 'shield');
+    if (!dragon.shield && !shieldOnScreen && passed >= 3 && Math.random() < CFG.SHIELD_CHANCE) {
+      pickups.push({ type: 'shield', x: px, y: py, ph: rand(0, 6) });
+    } else if (Math.random() < CFG.GEM_CHANCE) {
+      pickups.push({ type: Math.random() < 0.2 ? 'sapphire' : 'ruby', x: px, y: py, ph: rand(0, 6) });
+    }
+  }
+}
+
+// Collision boîte du dragon / tours
+function hitsTower() {
+  const l = dragon.x - 6, r = dragon.x + 6, t = dragon.y - 5, b = dragon.y + 5;
+  for (const tw of towers) {
+    if (r > tw.x - 4 && l < tw.x + TW + 4) {
+      if (t < tw.gapY - tw.gap / 2 || b > tw.gapY + tw.gap / 2) return true;
+    }
+  }
+  return false;
+}
+
+function addScore(n) { score += n; scorePop = 1; }
+
+// Le bouclier absorbe un choc
+function breakShield() {
+  dragon.shield = false;
+  dragon.invuln = 1.2;
+  dragon.vy = CFG.FLAP * 0.8;
+  shake = 3;
+  Sound.shieldBreak();
+  emit(dragon.x, dragon.y, 22, ['#7df9ff', '#ffffff', '#3cc8e8'], { speed: [40, 120], life: [0.3, 0.7] });
+  floatText(dragon.x, dragon.y - 14, 'OUF !', '#7df9ff');
+}
+
+function die() {
+  state = 'dying'; stateTime = 0;
+  shake = 7; flash = 1;
+  Sound.death();
+  emit(dragon.x, dragon.y, 28, ['#4fb35a', '#a6e39a', '#f2c14e', '#ff9f1c', '#ffffff'],
+       { speed: [40, 150], life: [0.5, 1.1], grav: 300, size: [1, 3] });
+  medal = MEDALS.find(m => score >= m.min) || null;
+  if (score > best) { best = score; newBest = true; save('flappyDragonBest', best); }
+}
+
+function updatePlay(dt) {
+  // Difficulté qui augmente doucement
+  speed = Math.min(CFG.SPEED_MAX, CFG.SPEED_START + passed * 1.1);
+  scroll += speed * dt;
+
+  // Physique du dragon
+  dragon.vy = Math.min(CFG.MAX_FALL, dragon.vy + CFG.GRAVITY * dt);
+  dragon.y += dragon.vy * dt;
+  if (dragon.y < 4) { dragon.y = 4; dragon.vy = Math.max(0, dragon.vy); } // plafond
+  dragon.invuln = Math.max(0, dragon.invuln - dt);
+
+  // Tours : déplacement, apparition, suppression
+  for (const t of towers) t.x -= speed * dt;
+  if (!towers.length || towers[towers.length - 1].x < W + 30 - CFG.TOWER_SPACING) spawnTower();
+  towers = towers.filter(t => t.x > -CAP_W - 10);
+
+  // +1 point par tour passée
+  for (const t of towers) {
+    if (!t.passed && t.x + TW / 2 < dragon.x) {
+      t.passed = true; passed++;
+      addScore(1);
+      Sound.point();
+    }
+  }
+
+  // Gemmes et bouclier
+  for (const p of pickups) {
+    p.x -= speed * dt;
+    const py = p.y + Math.sin(time * 4 + p.ph) * 2;
+    const dx = p.x - dragon.x, dy = py - dragon.y;
+    if (dx * dx + dy * dy < 100) {
+      p.dead = true;
+      if (p.type === 'shield') {
+        dragon.shield = true;
+        Sound.shield();
+        emit(p.x, py, 16, ['#7df9ff', '#ffffff'], { speed: [30, 80] });
+        floatText(p.x, py - 10, 'BOUCLIER', '#7df9ff');
+      } else {
+        const gem = GEMS[p.type];
+        addScore(gem.value);
+        Sound.gem();
+        emit(p.x, py, 16, gem.colors, { speed: [30, 95], life: [0.3, 0.6] });
+        floatText(p.x, py - 10, '+' + gem.value, gem.colors[0]);
+      }
+    }
+  }
+  pickups = pickups.filter(p => !p.dead && p.x > -10);
+
+  // Collisions
+  if (dragon.invuln <= 0) {
+    const hitGround = dragon.y + 6 >= groundY;
+    if (hitsTower() || hitGround) {
+      if (dragon.shield) {
+        breakShield();
+        if (hitGround) dragon.y = groundY - 7;
+      } else {
+        if (hitGround) dragon.y = groundY - 6;
+        die();
+      }
+    }
+  } else if (dragon.y + 6 >= groundY) {  // invulnérable : on rebondit sur le sol
+    dragon.y = groundY - 7; dragon.vy = CFG.FLAP * 0.8;
+  }
+
+  // Inclinaison du dragon selon sa vitesse
+  const target = clamp(dragon.vy / 320, -0.45, 1.1);
+  dragon.angle += (target - dragon.angle) * Math.min(1, dt * 10);
+}
+
+function updateDying(dt) {
+  // Le dragon tombe jusqu'au sol, puis l'écran de fin apparaît
+  if (dragon.y + 6 < groundY) {
+    dragon.vy = Math.min(CFG.MAX_FALL * 1.3, dragon.vy + CFG.GRAVITY * dt);
+    dragon.y = Math.min(groundY - 6, dragon.y + dragon.vy * dt);
+  }
+  dragon.angle += (1.4 - dragon.angle) * Math.min(1, dt * 6);
+  if (stateTime > 0.9) { state = 'over'; stateTime = 0; }
+}
+
+function update(dt) {
+  time += dt; stateTime += dt;
+  shake = Math.max(0, shake - dt * 18);
+  flash = Math.max(0, flash - dt * 3);
+  scorePop = Math.max(0, scorePop - dt * 5);
+
+  // Animation des ailes : plus rapide juste après un battement
+  dragon.flapT -= dt;
+  if (state === 'title' || state === 'play') dragon.anim += dt * (dragon.flapT > 0 ? 20 : 9);
+
+  if (state === 'title') {
+    scroll += 30 * dt;
+    dragon.y = Math.round(H * 0.42) + Math.sin(time * 3) * 5;
+    dragon.angle = Math.sin(time * 3 + 1) * 0.08;
+  } else if (state === 'play') updatePlay(dt);
+  else if (state === 'dying') updateDying(dt);
+
+  // Particules
+  for (const p of particles) {
+    p.vy += p.grav * dt;
+    p.vx *= 1 - 2 * dt; p.vy *= 1 - (p.grav ? 0 : 2 * dt);
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  // Textes flottants
+  for (const f of floaters) { f.y -= 22 * dt; f.life -= dt; }
+  floaters = floaters.filter(f => f.life > 0);
+}
+
+/* ---------- 11. Rendu ---------- */
+const SKY = ['#0f0424', '#2a0d52', '#4b1a7a', '#7b2f8f', '#c4577f'];
+
+function drawSky() {
+  // Dégradé en bandes, façon palette rétro
+  const bands = 16, bh = Math.ceil(groundY / bands);
+  for (let i = 0; i < bands; i++) {
+    const s = (i / (bands - 1)) * (SKY.length - 1), k = Math.min(Math.floor(s), SKY.length - 2);
+    ctx.fillStyle = mixColor(SKY[k], SKY[k + 1], s - k);
+    ctx.fillRect(-10, i * bh - (i === 0 ? 10 : 0), W + 20, bh + (i === 0 ? 10 : 0));
+  }
+}
+
+function drawStars() {
+  for (const s of stars) {
+    const a = 0.5 + 0.5 * Math.sin(time * s.s + s.p); // scintillement
+    if (a < 0.15) continue;
+    const x = Math.round((((s.x - scroll * 0.02) % W) + W) % W), y = Math.round(s.y);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = s.big ? '#fff6d0' : '#d9ccff';
+    ctx.fillRect(x, y, 1, 1);
+    if (s.big && a > 0.7) { ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); } // étoile en croix
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawMoon() {
+  const mx = Math.round(W * 0.74), my = Math.round(Math.min(H * 0.15, 46));
+  ctx.globalAlpha = 0.06; pixelCircle(ctx, mx, my, 26, '#f6ecc9');
+  ctx.globalAlpha = 0.08; pixelCircle(ctx, mx, my, 18, '#f6ecc9');
+  ctx.globalAlpha = 1;
+  ctx.drawImage(MOON, mx - 15, my - 15);
+}
+
+// Couche de décor qui défile à "factor" fois la vitesse du jeu (parallaxe)
+function drawLayer(img, factor) {
+  const off = Math.floor((scroll * factor) % LAYER_W);
+  const y = groundY - img.height;
+  for (let x = -off; x < W; x += LAYER_W) ctx.drawImage(img, x, y);
+}
+
+function drawTowers() {
+  for (const t of towers) {
+    const x = Math.round(t.x);
+    const top = t.gapY - t.gap / 2, bot = t.gapY + t.gap / 2;
+    // Tour du haut (le chapiteau est retourné, créneaux vers le bas)
+    if (top > 0) ctx.drawImage(TOWER_BODY, 0, 0, TW, top, x, 0, TW, top);
+    ctx.save(); ctx.translate(x - 4, top); ctx.scale(1, -1); ctx.drawImage(TOWER_CAP, 0, 0); ctx.restore();
+    // Tour du bas
+    const bh = groundY - bot;
+    ctx.drawImage(TOWER_BODY, 0, 0, TW, bh, x, bot, TW, bh);
+    ctx.drawImage(TOWER_CAP, x - 4, bot);
+    // Fenêtre allumée qui vacille
+    if (t.win && bh > 40) {
+      const wx = x + TW / 2 - 2, wy = bot + 20;
+      ctx.fillStyle = '#140f22'; ctx.fillRect(wx, wy, 4, 8); ctx.fillRect(wx + 1, wy - 1, 2, 1);
+      ctx.fillStyle = Math.sin(time * 9 + t.gapY) > -0.6 ? '#ffcf5a' : '#e89a3a';
+      ctx.fillRect(wx + 1, wy + 1, 2, 6);
+    }
+  }
+}
+
+function drawPickups() {
+  for (const p of pickups) {
+    const x = Math.round(p.x), y = Math.round(p.y + Math.sin(time * 4 + p.ph) * 2);
+    if (p.type === 'shield') {
+      ctx.globalAlpha = 0.25; pixelCircle(ctx, x, y, 8, '#7df9ff'); ctx.globalAlpha = 1;
+      pixelRing(ctx, x, y, 9, '#bff8ff', time * 12);
+      ctx.drawImage(SHIELD_IMG, x - 3, y - 4);
+    } else {
+      ctx.drawImage(GEMS[p.type].img, x - 3, y - 3);
+      if (Math.sin(time * 5 + p.ph) > 0.8) { // petit éclat brillant
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 3, y - 5, 1, 3); ctx.fillRect(x + 2, y - 4, 3, 1);
+      }
+    }
+  }
+}
+
+function drawGround() {
+  const off = Math.floor(scroll % 32);
+  for (let x = -off - 32; x < W + 32; x += 32) ctx.drawImage(GROUND_TILE, x, groundY);
+}
+
+function drawDragon() {
+  const blink = dragon.invuln > 0 && Math.floor(time * 16) % 2 === 0;
+  if (!blink) {
+    const seq = [0, 1, 2, 1];
+    const f = state === 'dying' || state === 'over' ? 1 : seq[Math.floor(dragon.anim) % 4];
+    ctx.save();
+    ctx.translate(Math.round(dragon.x), Math.round(dragon.y));
+    ctx.rotate(dragon.angle);
+    ctx.drawImage(DRAGON_FRAMES[f], -10, -9);
+    ctx.restore();
+  }
+  if (dragon.shield) { // aura du bouclier
+    const x = Math.round(dragon.x), y = Math.round(dragon.y);
+    ctx.globalAlpha = 0.15 + 0.05 * Math.sin(time * 6); pixelCircle(ctx, x, y, 12, '#7df9ff'); ctx.globalAlpha = 1;
+    pixelRing(ctx, x, y, 13, '#7df9ff', time * 20);
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Texte avec contour sombre (lisible sur tous les fonds)
+function text(str, x, y, size = 8, color = '#fff', align = 'center') {
+  ctx.font = `${size}px "Press Start 2P", monospace`;
+  ctx.textAlign = align; ctx.textBaseline = 'top';
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = '#140a24';
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) ctx.fillText(str, x + ox, y + oy);
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+function drawFloaters() {
+  for (const f of floaters) {
+    ctx.globalAlpha = clamp(f.life * 2, 0, 1);
+    text(f.str, f.x, f.y, 8, f.color);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Score en haut, avec un "pop" quand il augmente
+function drawScore() {
+  const s = 1 + scorePop * 0.5;
+  ctx.save();
+  ctx.translate(Math.round(W / 2), 22);
+  ctx.scale(s, s);
+  text(String(score), 0, -8, 16, scorePop > 0.05 ? '#ffe680' : '#ffffff');
+  ctx.restore();
+}
+
+function drawTitle() {
+  const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
+  text('FLAPPY', W / 2, ty, 16, '#ffd23f');
+  text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
+  const py = Math.round(H * 0.62);
+  if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
+  if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
+  text('CLIC/ESPACE/TOUCHER', W / 2, groundY + 10, 8, '#e0d4ff');
+}
+
+// Cadre style "parchemin pixel"
+function drawPanel(x, y, w, h) {
+  ctx.fillStyle = '#140a24'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = '#d9b56b'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#2a1645'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.fillStyle = '#3a2260'; ctx.fillRect(x + 2, y + 2, w - 4, 2);
+  ctx.fillStyle = '#fff3c4';
+  for (const [a, b] of [[x + 4, y + 4], [x + w - 6, y + 4], [x + 4, y + h - 6], [x + w - 6, y + h - 6]]) ctx.fillRect(a, b, 2, 2);
+}
+
+const medalColor = m => (m.name === 'LEGENDAIRE' ? `hsl(${(time * 140) % 360}, 90%, 72%)` : m.color);
+
+function drawMedal(cx, cy, m) {
+  cx = Math.round(cx); cy = Math.round(cy);
+  // ruban
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(cx - 7, cy - 22, 5, 10);
+  ctx.fillStyle = '#3d7be0'; ctx.fillRect(cx + 2, cy - 22, 5, 10);
+  if (!m) { // pas de médaille
+    pixelCircle(ctx, cx, cy, 13, '#1d1030');
+    pixelCircle(ctx, cx, cy, 11, '#3d2c55');
+    text('?', cx + 1, cy - 3, 8, '#8a7aa8');
+    return;
+  }
+  const col = medalColor(m), legend = m.name === 'LEGENDAIRE';
+  if (legend) { ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 4); pixelCircle(ctx, cx, cy, 18, col); ctx.globalAlpha = 1; }
+  pixelCircle(ctx, cx, cy, 13, m.dark);
+  pixelCircle(ctx, cx, cy, 11, col);
+  ctx.globalAlpha = 0.4; pixelCircle(ctx, cx - 4, cy - 4, 3, '#ffffff'); ctx.globalAlpha = 1; // reflet
+  drawPixels(ctx, STAR_ROWS, cx - 3, cy - 3, { d: m.dark });
+  if (legend) { // étincelles qui tournent autour
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 4; i++) {
+      const a = time * 2 + (i * Math.PI) / 2;
+      const sx = Math.round(cx + Math.cos(a) * 19), sy = Math.round(cy + Math.sin(a) * 19);
+      ctx.fillRect(sx - 1, sy, 3, 1); ctx.fillRect(sx, sy - 1, 1, 3);
+    }
+  }
+}
+
+function drawGameOver() {
+  const e = Math.min(1, stateTime / 0.45), slide = Math.pow(1 - e, 3) * H; // le panneau glisse
+  const pw = Math.min(W - 16, 172), ph = 116;
+  const px = Math.round((W - pw) / 2), py = Math.round(H * 0.5 - ph / 2 + slide);
+  text('GAME OVER', W / 2, py - 28, 16, '#ff5d73');
+  drawPanel(px, py, pw, ph);
+  drawMedal(px + 30, py + 44, medal);
+  const rx = px + pw - 10;
+  text('SCORE', rx, py + 12, 8, '#c9b6ff', 'right');
+  text(String(score), rx, py + 24, 16, '#ffffff', 'right');
+  text('MEILLEUR', rx, py + 46, 8, '#c9b6ff', 'right');
+  text(String(best), rx, py + 58, 16, newBest ? '#ffe680' : '#ffffff', 'right');
+  text(medal ? medal.name : 'AUCUNE MEDAILLE', px + pw / 2, py + 84, 8, medal ? medalColor(medal) : '#8a7aa8');
+  if (newBest && Math.floor(time * 4) % 2 === 0) text('NOUVEAU RECORD !', px + pw / 2, py + 99, 8, '#ffe680');
+  if (stateTime > 0.7 && Math.floor(time * 2) % 2 === 0) text('APPUIE POUR REJOUER', W / 2, py + ph + 12, 8, '#ffffff');
+}
+
+function draw() {
+  ctx.fillStyle = '#0f0424'; ctx.fillRect(0, 0, W, H);
+
+  // Tremblement d'écran : on décale tout le monde
+  ctx.save();
+  if (shake > 0) ctx.translate(Math.round(rand(-shake, shake)), Math.round(rand(-shake, shake)));
+
+  drawSky();
+  drawStars();
+  drawMoon();
+  drawLayer(LAYERS.mountains, 0.1);  // très lent (loin)
+  drawLayer(LAYERS.castles, 0.25);
+  drawLayer(LAYERS.trees, 0.5);      // plus rapide (proche)
+  drawTowers();
+  drawPickups();
+  drawGround();
+  drawDragon();
+  drawParticles();
+  drawFloaters();
+  ctx.restore();
+
+  // Interface (ne tremble pas)
+  if (state === 'play' || state === 'dying') drawScore();
+  else if (state === 'title') drawTitle();
+  else if (state === 'over') drawGameOver();
+
+  // Flash blanc à la mort
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.8})`; ctx.fillRect(0, 0, W, H); }
+}
+
+/* ---------- 12. Boucle principale (pas de temps fixe = même vitesse partout) ---------- */
+const STEP = 1 / 60;
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min(0.1, (now - last) / 1000); // évite un saut énorme après une pause d'onglet
+  last = now;
+  while (acc >= STEP) { update(STEP); acc -= STEP; }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- 13. Contrôles ---------- */
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault();
+    if (!e.repeat) press();
+  } else if (e.code === 'KeyM') toggleMute();
+});
+
+// Bouton son
+const muteBtn = document.getElementById('mute');
+function refreshMute() {
+  muteBtn.textContent = Sound.muted ? 'SON OFF' : 'SON ON';
+  muteBtn.classList.toggle('off', Sound.muted);
+  muteBtn.setAttribute('aria-label', Sound.muted ? 'Remettre le son' : 'Couper le son');
+}
+function toggleMute() {
+  Sound.muted = !Sound.muted;
+  save('flappyDragonMuted', Sound.muted ? 1 : 0);
+  refreshMute();
+}
+muteBtn.addEventListener('click', () => { Sound.init(); toggleMute(); muteBtn.blur(); });
+Sound.muted = loadNum('flappyDragonMuted') === 1;
+refreshMute();
+
+// Pré-charge la police pour que le texte du canvas l'utilise vite
+if (document.fonts && document.fonts.load) document.fonts.load('16px "Press Start 2P"');

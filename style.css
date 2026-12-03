@@ -1,0 +1,46 @@
+/* Page plein écran, sans marge ni défilement */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0f0424;
+  font-family: "Press Start 2P", monospace;
+  /* empêche la sélection / le menu "loupe" sur mobile */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Le canvas a une petite résolution (ex. 180x256) :
+   on l'étire à toute la fenêtre en gardant des pixels nets. */
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none; /* pas de scroll / zoom au toucher */
+  cursor: pointer;
+}
+
+/* Bouton son, style pixel */
+#mute {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 2;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 10px;
+  color: #fff3c4;
+  background: #2a1645;
+  border: 3px solid #d9b56b;
+  box-shadow: 0 0 0 3px #140a24, 4px 4px 0 3px #140a24;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#mute:active { transform: translate(2px, 2px); }
+#mute.off { color: #8a7aa8; border-color: #6a5a88; }

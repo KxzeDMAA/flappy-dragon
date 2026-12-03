@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <!-- viewport : pas de zoom sur mobile, plein écran -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Flappy Dragon</title>
+
+  <!-- Police pixel "Press Start 2P" -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Tout le jeu est dessiné dans ce canvas -->
+  <canvas id="game" aria-label="Flappy Dragon"></canvas>
+
+  <!-- Bouton pour couper / remettre le son (touche M aussi) -->
+  <button id="mute" type="button" tabindex="-1" aria-label="Couper le son">SON ON</button>
+
+  <script src="game.js"></script>
+</body>
+</html>
