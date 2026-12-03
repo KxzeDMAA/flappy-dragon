@@ -1,6 +1,8 @@
-# 🐉 Flappy Dragon
+# 🐉 Flappy Dragon — Version 1.0
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
+
+> 🚧 **Ceci est la première version (V1) du jeu.** D'autres améliorations et nouveautés arriveront dans les prochaines versions !
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 

@@ -743,6 +743,7 @@ function drawTitle() {
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
+  text('V1.0', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
