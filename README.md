@@ -81,6 +81,22 @@ style.css    → l'affichage plein écran en pixels nets
 game.js      → tout le jeu : dessin, physique, sons, écrans
 ```
 
+## 📝 Mises à jour
+
+### V1.2 — 4 décembre 2026
+- Nouveau bouton **MENU** après une partie pour revenir à l'écran principal (ou touche **Échap**)
+- Les boutons **MENU** et **BOUTIQUE** sont maintenant côte à côte sous les scores
+- Ajout d'un compteur de visites (sans cookies)
+
+### V1.1 — 4 décembre 2026
+- Nouvelle **boutique de dragons** : 5 dragons à débloquer (Vert, Braise, Givre, Ombre, Roi d'Or)
+- Les gemmes ramassées sont gardées dans une **cagnotte** sauvegardée d'une partie à l'autre
+- Le Roi d'Or laisse une traînée d'étincelles dorées
+- Le nombre de gemmes gagnées s'affiche à la fin de la partie
+
+### V1.0 — 3 décembre 2026
+- Première version du jeu : dragon, tours de château, gemmes, bouclier, médailles et meilleur score
+
 ## © Droits d'auteur
 
 **Flappy Dragon © 2026 KxzeDMAA — tous droits réservés.**
