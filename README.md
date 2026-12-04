@@ -1,8 +1,8 @@
-# 🐉 Flappy Dragon — Version 1.1
+# 🐉 Flappy Dragon — Version 1.2
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
 
-> 🆕 **Nouveau dans la V1.1 : la boutique de dragons !** Le jeu est encore au début, d'autres mises à jour arrivent.
+> 🆕 **Nouveau dans la V1.2 : bouton MENU après une partie.** Et depuis la V1.1 : la boutique de dragons ! Le jeu est encore au début, d'autres mises à jour arrivent.
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
@@ -19,6 +19,7 @@ Aucune installation : le jeu se lance directement dans le navigateur, sur **ordi
 | Battre des ailes | Clic, **Espace** ou **↑** | Toucher l'écran |
 | Couper / remettre le son | Touche **M** ou bouton *SON* | Bouton *SON* |
 | Ouvrir la boutique | Touche **B** ou bouton *BOUTIQUE* | Bouton *BOUTIQUE* |
+| Revenir au menu (après une partie) | Touche **Échap** ou bouton *MENU* | Bouton *MENU* |
 
 Le principe est simple, la maîtrise beaucoup moins : chaque battement d'ailes fait monter le dragon, et la gravité le ramène vers le sol. Touche une tour ou le sol… et c'est la chute !
 

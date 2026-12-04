@@ -534,6 +534,13 @@ function openShop() {
   shopIndex = SKINS.findIndex(s => s.id === skinId); // on commence sur le dragon équipé
   Sound.tone(660, 0.06, { vol: 0.06 });
 }
+// Retour au menu principal (écran titre) : on vide le terrain
+function goMenu() {
+  towers = []; pickups = []; particles = []; floaters = [];
+  dragon.vy = 0; dragon.shield = false; dragon.invuln = 0;
+  state = 'title'; stateTime = 0;
+  Sound.tone(440, 0.06, { vol: 0.06 });
+}
 function closeShop() {
   state = 'title'; stateTime = 0;
   Sound.tone(440, 0.06, { vol: 0.06 });
@@ -880,7 +887,7 @@ function drawTitle() {
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
-  text('V1.1', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
+  text('V1.2', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
@@ -931,7 +938,7 @@ function drawMedal(cx, cy, m) {
 function drawGameOver() {
   const e = Math.min(1, stateTime / 0.45), slide = Math.pow(1 - e, 3) * H; // le panneau glisse
   const pw = Math.min(W - 16, 172), ph = 128;
-  const px = Math.round((W - pw) / 2), py = Math.round(H * 0.5 - ph / 2 + slide);
+  const px = Math.round((W - pw) / 2), py = Math.round(H * 0.5 - ph / 2 - 10 + slide);
   text('GAME OVER', W / 2, py - 28, 16, '#ff5d73');
   drawPanel(px, py, pw, ph);
   drawMedal(px + 30, py + 44, medal);
@@ -945,7 +952,10 @@ function drawGameOver() {
   if (newBest && Math.floor(time * 4) % 2 === 0) text('NOUVEAU RECORD !', px + pw / 2, py + 112, 8, '#ffe680');
   if (stateTime > 0.7) {
     if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR REJOUER', W / 2, py + ph + 12, 8, '#ffffff');
-    drawButton('BOUTIQUE', 6, 6, 80, 18, openShop); // en haut à gauche
+    // Deux boutons côte à côte sous le panneau : menu principal et boutique
+    const bw = 76, gap = 8, bx = Math.round(W / 2 - bw - gap / 2), by = py + ph + 26;
+    drawButton('MENU', bx, by, bw, 18, goMenu);
+    drawButton('BOUTIQUE', bx + bw + gap, by, bw, 18, openShop);
   }
 }
 
@@ -1015,6 +1025,8 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) press();
   } else if (e.code === 'KeyB' && (state === 'title' || (state === 'over' && stateTime > 0.7))) {
     Sound.init(); openShop();   // touche B = boutique
+  } else if (e.code === 'Escape' && state === 'over' && stateTime > 0.7) {
+    goMenu();                   // touche Échap = menu principal
   }
 });
 
