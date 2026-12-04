@@ -151,11 +151,25 @@ function withWing(body, wing, start) {
     return row.split('').map((ch, i) => (w[i] !== '.' ? w[i] : ch)).join('');
   });
 }
-const DRAGON_FRAMES = [
-  spriteCanvas(withWing(DRAGON_BODY, WING_UP, 0), DRAGON_PAL),
-  spriteCanvas(withWing(DRAGON_BODY, WING_MID, 6), DRAGON_PAL),
-  spriteCanvas(withWing(DRAGON_BODY, WING_DOWN, 8), DRAGON_PAL),
+// Les 3 images (ailes en haut / au milieu / en bas) d'un dragon, pour une palette donnée
+function buildDragonFrames(pal) {
+  return [
+    spriteCanvas(withWing(DRAGON_BODY, WING_UP, 0), pal),
+    spriteCanvas(withWing(DRAGON_BODY, WING_MID, 6), pal),
+    spriteCanvas(withWing(DRAGON_BODY, WING_DOWN, 8), pal),
+  ];
+}
+
+/* Dragons de la boutique : même dessin, couleurs différentes.
+   price = prix en gemmes ; trail = laisse une traînée d'étincelles */
+const SKINS = [
+  { id: 'vert',   name: 'DRAGON VERT', price: 0,   pal: DRAGON_PAL },
+  { id: 'braise', name: 'BRAISE',      price: 30,  pal: { d: '#5a1010', g: '#d8402f', b: '#ffb347', w: '#ff8a65', e: '#ffffff', k: '#120a1f', h: '#3b2b2b' } },
+  { id: 'givre',  name: 'GIVRE',       price: 75,  pal: { d: '#123a5c', g: '#4aa3df', b: '#d6f3ff', w: '#9fe0ff', e: '#ffffff', k: '#120a1f', h: '#ffffff' } },
+  { id: 'ombre',  name: 'OMBRE',       price: 150, pal: { d: '#120626', g: '#4b2a7a', b: '#b388ff', w: '#7c4dff', e: '#ff3df0', k: '#120626', h: '#d1c4e9' } },
+  { id: 'roi',    name: "ROI D'OR",    price: 300, pal: { d: '#6b4a00', g: '#f5c518', b: '#fff3b0', w: '#ffe066', e: '#ffffff', k: '#120a1f', h: '#ffffff' }, trail: true },
 ];
+for (const s of SKINS) s.frames = buildDragonFrames(s.pal); // pré-dessine chaque dragon une fois
 
 // Gemmes (7 x 7)
 const GEM_ROWS = ['..ddd..', '.dlwld.', 'dlwllcd', 'dlllccd', '.dlccd.', '..dcd..', '...d...'];
@@ -359,6 +373,10 @@ const Sound = {
 /* ---------- 6. Sauvegarde (localStorage, protégée par try/catch) ---------- */
 function loadNum(key) { try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; } }
 function save(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) { /* stockage indisponible */ } }
+function loadStr(key, def) { try { return localStorage.getItem(key) || def; } catch (e) { return def; } }
+function loadList(key, def) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : def; } catch (e) { return def; }
+}
 
 /* ---------- 7. État du jeu ---------- */
 const canvas = document.getElementById('game');
@@ -372,6 +390,17 @@ let stateTime = 0, time = 0;
 let towers = [], pickups = [], particles = [], floaters = [];
 let score = 0, passed = 0, best = loadNum('flappyDragonBest'), newBest = false, medal = null;
 let scroll = 0, speed = CFG.SPEED_START, shake = 0, flash = 0, scorePop = 0;
+
+// Boutique : gemmes en poche, dragons achetés, dragon équipé (tout est sauvegardé)
+let wallet = loadNum('flappyDragonGems');
+let owned = loadList('flappyDragonOwned', ['vert']);
+if (!owned.includes('vert')) owned.push('vert');
+let skinId = loadStr('flappyDragonSkin', 'vert');
+if (!owned.includes(skinId)) skinId = 'vert';
+let shopIndex = 0;   // dragon affiché dans la boutique
+let runGems = 0;     // gemmes gagnées pendant la partie en cours
+let buttons = [];    // boutons cliquables à l'écran (recalculés à chaque image)
+const currentSkin = () => SKINS.find(s => s.id === skinId) || SKINS[0];
 
 /* ---------- 8. Adaptation à la taille de l'écran ---------- */
 function resize() {
@@ -408,7 +437,7 @@ function floatText(x, y, str, color) { floaters.push({ x, y, str, color, life: 0
 /* ---------- 10. Logique de jeu ---------- */
 function startGame() {
   towers = []; pickups = []; particles = []; floaters = [];
-  score = 0; passed = 0; newBest = false; medal = null;
+  score = 0; passed = 0; newBest = false; medal = null; runGems = 0;
   speed = CFG.SPEED_START;
   Object.assign(dragon, { y: Math.round(H * 0.42), vy: 0, angle: 0, shield: false, invuln: 0 });
   state = 'play'; stateTime = 0;
@@ -423,9 +452,15 @@ function flap() {
        { speed: [15, 45], angle: [Math.PI * 0.5, Math.PI * 1.0], life: [0.25, 0.45] });
 }
 
-// Entrée unique : clic, toucher, espace…
-function press() {
+// Entrée unique : clic, toucher, espace… (x, y = position du clic en pixels "jeu")
+function press(x, y) {
   Sound.init();
+  // D'abord : a-t-on cliqué sur un bouton dessiné à l'écran ?
+  if (x !== undefined) {
+    for (const b of buttons) {
+      if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { b.action(); return; }
+    }
+  }
   if (state === 'title') { startGame(); flap(); }
   else if (state === 'play') flap();
   else if (state === 'over' && stateTime > 0.7) { startGame(); flap(); }
@@ -484,10 +519,52 @@ function die() {
   state = 'dying'; stateTime = 0;
   shake = 7; flash = 1;
   Sound.death();
-  emit(dragon.x, dragon.y, 28, ['#4fb35a', '#a6e39a', '#f2c14e', '#ff9f1c', '#ffffff'],
+  const pal = currentSkin().pal; // les débris ont la couleur du dragon équipé
+  emit(dragon.x, dragon.y, 28, [pal.g, pal.w, pal.b, '#ff9f1c', '#ffffff'],
        { speed: [40, 150], life: [0.5, 1.1], grav: 300, size: [1, 3] });
   medal = MEDALS.find(m => score >= m.min) || null;
   if (score > best) { best = score; newBest = true; save('flappyDragonBest', best); }
+}
+
+/* ---------- Boutique de dragons ---------- */
+const shopDragonY = () => Math.round(H * 0.4); // hauteur du grand dragon dans la boutique
+
+function openShop() {
+  state = 'shop'; stateTime = 0;
+  shopIndex = SKINS.findIndex(s => s.id === skinId); // on commence sur le dragon équipé
+  Sound.tone(660, 0.06, { vol: 0.06 });
+}
+function closeShop() {
+  state = 'title'; stateTime = 0;
+  Sound.tone(440, 0.06, { vol: 0.06 });
+}
+// Passer au dragon précédent (-1) ou suivant (+1), en boucle
+function shopMove(dir) {
+  shopIndex = (shopIndex + dir + SKINS.length) % SKINS.length;
+  Sound.tone(520, 0.05, { vol: 0.06 });
+}
+// Bouton principal : choisir un dragon déjà acheté, ou l'acheter
+function shopAction() {
+  const s = SKINS[shopIndex];
+  if (owned.includes(s.id)) {                 // déjà acheté : on l'équipe
+    skinId = s.id; save('flappyDragonSkin', skinId);
+    Sound.point();
+    return;
+  }
+  if (wallet < s.price) {                     // pas assez de gemmes : son d'erreur
+    Sound.tone(150, 0.2, { type: 'sawtooth', vol: 0.08 });
+    shake = 2;
+    return;
+  }
+  wallet -= s.price;                          // achat !
+  owned.push(s.id);
+  skinId = s.id;
+  save('flappyDragonGems', wallet);
+  save('flappyDragonOwned', JSON.stringify(owned));
+  save('flappyDragonSkin', skinId);
+  Sound.shield();
+  emit(W / 2, shopDragonY(), 30, [s.pal.g, s.pal.w, s.pal.b, '#ffffff'], { speed: [40, 120], life: [0.4, 0.9] });
+  floatText(W / 2, shopDragonY() - 44, 'ACHETE !', '#ffe680');
 }
 
 function updatePlay(dt) {
@@ -530,6 +607,8 @@ function updatePlay(dt) {
       } else {
         const gem = GEMS[p.type];
         addScore(gem.value);
+        wallet += gem.value; runGems += gem.value;   // les gemmes vont aussi dans la cagnotte
+        save('flappyDragonGems', wallet);
         Sound.gem();
         emit(p.x, py, 16, gem.colors, { speed: [30, 95], life: [0.3, 0.6] });
         floatText(p.x, py - 10, '+' + gem.value, gem.colors[0]);
@@ -579,7 +658,14 @@ function update(dt) {
   dragon.flapT -= dt;
   if (state === 'title' || state === 'play') dragon.anim += dt * (dragon.flapT > 0 ? 20 : 9);
 
-  if (state === 'title') {
+  // Traînée d'étincelles dorées pour le dragon "Roi d'Or"
+  if ((state === 'title' || state === 'play') && currentSkin().trail && Math.random() < 0.35) {
+    emit(dragon.x - 8, dragon.y + rand(-3, 3), 1, ['#ffe066', '#ffffff', '#f5c518'],
+         { speed: [5, 20], angle: [Math.PI * 0.8, Math.PI * 1.2], life: [0.3, 0.6] });
+  }
+
+  if (state === 'shop') scroll += 20 * dt; // le décor défile doucement derrière la boutique
+  else if (state === 'title') {
     scroll += 30 * dt;
     dragon.y = Math.round(H * 0.42) + Math.sin(time * 3) * 5;
     dragon.angle = Math.sin(time * 3 + 1) * 0.08;
@@ -691,7 +777,7 @@ function drawDragon() {
     ctx.save();
     ctx.translate(Math.round(dragon.x), Math.round(dragon.y));
     ctx.rotate(dragon.angle);
-    ctx.drawImage(DRAGON_FRAMES[f], -10, -9);
+    ctx.drawImage(currentSkin().frames[f], -10, -9); // le dragon équipé
     ctx.restore();
   }
   if (dragon.shield) { // aura du bouclier
@@ -739,14 +825,66 @@ function drawScore() {
   ctx.restore();
 }
 
+// Bouton pixel cliquable. action = fonction appelée au clic (null = pas cliquable)
+function drawButton(label, x, y, w, h, action, { color = '#ffd23f', disabled = false } = {}) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = '#140a24'; ctx.fillRect(x - 1, y - 1, w + 2, h + 3);          // contour + ombre
+  ctx.fillStyle = disabled ? '#6a5a88' : '#d9b56b'; ctx.fillRect(x, y, w, h);    // bordure
+  ctx.fillStyle = disabled ? '#2a2238' : '#2a1645'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  text(label, x + w / 2, y + Math.round((h - 8) / 2), 8, disabled ? '#8a7aa8' : color);
+  if (action) buttons.push({ x, y, w, h, action }); // on retient la zone pour les clics
+}
+
+// Cagnotte : petite gemme + nombre de gemmes
+function drawWallet(x, y) {
+  ctx.drawImage(GEMS.ruby.img, Math.round(x), Math.round(y));
+  text(String(wallet), x + 10, y, 8, '#ffb3c1', 'left');
+}
+
+function drawShop() {
+  ctx.fillStyle = 'rgba(15,4,36,0.55)'; ctx.fillRect(0, 0, W, H); // assombrit le décor
+  text('BOUTIQUE', W / 2, 14, 16, '#ffd23f');
+  drawWallet(W / 2 - (10 + String(wallet).length * 8) / 2, 38);
+
+  const s = SKINS[shopIndex], cy = shopDragonY(), cx = Math.round(W / 2);
+  const isOwned = owned.includes(s.id);
+
+  // Halo + dragon en grand (x4) qui bat des ailes
+  ctx.globalAlpha = 0.18; pixelCircle(ctx, cx, cy, 40, s.pal.w); ctx.globalAlpha = 1;
+  const f = [0, 1, 2, 1][Math.floor(time * 8) % 4];
+  const bob = Math.round(Math.sin(time * 3) * 3);
+  ctx.drawImage(s.frames[f], cx - 40, cy - 32 + bob, 80, 64);
+
+  // Flèches pour changer de dragon
+  drawButton('<', 6, cy - 12, 24, 24, () => shopMove(-1));
+  drawButton('>', W - 30, cy - 12, 24, 24, () => shopMove(1));
+
+  text(s.name, cx, cy + 40, 8, s.pal.w);
+  text((shopIndex + 1) + '/' + SKINS.length, cx, cy + 54, 8, '#8a7aa8');
+
+  // Bouton principal selon la situation
+  const bw = 120, bx = cx - bw / 2, by = cy + 70;
+  if (s.id === skinId) drawButton('EQUIPE', bx, by, bw, 20, null, { disabled: true });
+  else if (isOwned) drawButton('CHOISIR', bx, by, bw, 20, shopAction, { color: '#7df9ff' });
+  else if (wallet >= s.price) drawButton('ACHETER ' + s.price, bx, by, bw, 20, shopAction, { color: '#7dff9a' });
+  else {
+    drawButton('ACHETER ' + s.price, bx, by, bw, 20, shopAction, { disabled: true });
+    text('IL MANQUE ' + (s.price - wallet), cx, by + 25, 8, '#ff5d73');
+  }
+
+  drawButton('RETOUR', cx - 44, groundY - 21, 88, 18, closeShop);
+}
+
 function drawTitle() {
+  drawWallet(8, 8);
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
-  text('V1.0', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
+  text('V1.1', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
+  drawButton('BOUTIQUE', W / 2 - 44, py + 30, 88, 18, openShop);
   text('(C) 2026 KXZEDMAA', W / 2, groundY - 14, 8, '#ffd23f'); // signature de l'auteur
   text('CLIC/ESPACE/TOUCHER', W / 2, groundY + 10, 8, '#e0d4ff');
 }
@@ -792,7 +930,7 @@ function drawMedal(cx, cy, m) {
 
 function drawGameOver() {
   const e = Math.min(1, stateTime / 0.45), slide = Math.pow(1 - e, 3) * H; // le panneau glisse
-  const pw = Math.min(W - 16, 172), ph = 116;
+  const pw = Math.min(W - 16, 172), ph = 128;
   const px = Math.round((W - pw) / 2), py = Math.round(H * 0.5 - ph / 2 + slide);
   text('GAME OVER', W / 2, py - 28, 16, '#ff5d73');
   drawPanel(px, py, pw, ph);
@@ -803,8 +941,12 @@ function drawGameOver() {
   text('MEILLEUR', rx, py + 46, 8, '#c9b6ff', 'right');
   text(String(best), rx, py + 58, 16, newBest ? '#ffe680' : '#ffffff', 'right');
   text(medal ? medal.name : 'AUCUNE MEDAILLE', px + pw / 2, py + 84, 8, medal ? medalColor(medal) : '#8a7aa8');
-  if (newBest && Math.floor(time * 4) % 2 === 0) text('NOUVEAU RECORD !', px + pw / 2, py + 99, 8, '#ffe680');
-  if (stateTime > 0.7 && Math.floor(time * 2) % 2 === 0) text('APPUIE POUR REJOUER', W / 2, py + ph + 12, 8, '#ffffff');
+  text('GEMMES +' + runGems, px + pw / 2, py + 98, 8, '#ffb3c1');
+  if (newBest && Math.floor(time * 4) % 2 === 0) text('NOUVEAU RECORD !', px + pw / 2, py + 112, 8, '#ffe680');
+  if (stateTime > 0.7) {
+    if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR REJOUER', W / 2, py + ph + 12, 8, '#ffffff');
+    drawButton('BOUTIQUE', 6, 6, 80, 18, openShop); // en haut à gauche
+  }
 }
 
 function draw() {
@@ -823,15 +965,17 @@ function draw() {
   drawTowers();
   drawPickups();
   drawGround();
-  drawDragon();
+  if (state !== 'shop') drawDragon(); // dans la boutique, on montre le grand dragon à la place
   drawParticles();
   drawFloaters();
   ctx.restore();
 
-  // Interface (ne tremble pas)
+  // Interface (ne tremble pas). Les boutons sont redessinés -> on vide la liste
+  buttons = [];
   if (state === 'play' || state === 'dying') drawScore();
   else if (state === 'title') drawTitle();
   else if (state === 'over') drawGameOver();
+  else if (state === 'shop') drawShop();
 
   // Flash blanc à la mort
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.8})`; ctx.fillRect(0, 0, W, H); }
@@ -850,12 +994,28 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 /* ---------- 13. Contrôles ---------- */
-canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  // Convertit la position du doigt / de la souris en pixels "jeu"
+  const r = canvas.getBoundingClientRect();
+  press((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height);
+});
 window.addEventListener('keydown', e => {
+  if (e.code === 'KeyM') { toggleMute(); return; }
+  // Clavier dans la boutique : flèches pour choisir, Espace/Entrée pour acheter, Échap/B pour sortir
+  if (state === 'shop') {
+    if (e.code === 'ArrowLeft') shopMove(-1);
+    else if (e.code === 'ArrowRight') shopMove(1);
+    else if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) shopAction(); }
+    else if (e.code === 'Escape' || e.code === 'KeyB') closeShop();
+    return;
+  }
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
     if (!e.repeat) press();
-  } else if (e.code === 'KeyM') toggleMute();
+  } else if (e.code === 'KeyB' && (state === 'title' || (state === 'over' && stateTime > 0.7))) {
+    Sound.init(); openShop();   // touche B = boutique
+  }
 });
 
 // Bouton son

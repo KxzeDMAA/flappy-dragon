@@ -1,8 +1,8 @@
-# 🐉 Flappy Dragon — Version 1.0
+# 🐉 Flappy Dragon — Version 1.1
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
 
-> 🚧 **Ceci est la première version (V1) du jeu.** D'autres améliorations et nouveautés arriveront dans les prochaines versions !
+> 🆕 **Nouveau dans la V1.1 : la boutique de dragons !** Le jeu est encore au début, d'autres mises à jour arrivent.
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
@@ -18,6 +18,7 @@ Aucune installation : le jeu se lance directement dans le navigateur, sur **ordi
 |---|---|---|
 | Battre des ailes | Clic, **Espace** ou **↑** | Toucher l'écran |
 | Couper / remettre le son | Touche **M** ou bouton *SON* | Bouton *SON* |
+| Ouvrir la boutique | Touche **B** ou bouton *BOUTIQUE* | Bouton *BOUTIQUE* |
 
 Le principe est simple, la maîtrise beaucoup moins : chaque battement d'ailes fait monter le dragon, et la gravité le ramène vers le sol. Touche une tour ou le sol… et c'est la chute !
 
@@ -44,6 +45,18 @@ La difficulté augmente doucement au fil de la partie : le défilement accélèr
 | 🌈 Légendaire | 100 points |
 
 Ton **meilleur score** est sauvegardé automatiquement dans ton navigateur. Sauras-tu le battre ?
+
+## 🛒 Boutique de dragons
+
+Les gemmes que tu ramasses ne servent pas qu'au score : elles vont aussi dans ta **cagnotte**, sauvegardée d'une partie à l'autre. Dépense-les pour débloquer de nouveaux dragons.
+
+| Dragon | Prix |
+|---|---|
+| Dragon vert | Gratuit |
+| Braise | 30 gemmes |
+| Givre | 75 gemmes |
+| Ombre | 150 gemmes |
+| Roi d'Or | 300 gemmes (avec une traînée d'étincelles dorées) |
 
 ## ✨ Ce qui rend le jeu vivant
 
