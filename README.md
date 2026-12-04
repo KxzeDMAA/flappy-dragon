@@ -1,8 +1,8 @@
-# 🐉 Flappy Dragon — Version 1.2
+# 🐉 Flappy Dragon — Version 1.1
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
 
-> 🆕 **Nouveau dans la V1.2 : bouton MENU après une partie.** Et depuis la V1.1 : la boutique de dragons ! Le jeu est encore au début, d'autres mises à jour arrivent.
+> 🆕 **Nouveau dans la V1.1 : boutique de dragons, musique dark fantasy et bouton MENU !** Le jeu est encore au début, d'autres mises à jour arrivent.
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
@@ -64,7 +64,7 @@ Les gemmes que tu ramasses ne servent pas qu'au score : elles vont aussi dans ta
 - **Un décor en parallaxe** : ciel violet étoilé qui scintille, lune, montagnes enneigées, châteaux illuminés et forêt de sapins qui défilent à des vitesses différentes pour donner de la profondeur.
 - **Un dragon animé** qui bat des ailes et s'incline selon sa vitesse.
 - **Des effets satisfaisants** : particules à chaque battement d'ailes et à chaque gemme, tremblement d'écran et flash à la mort, score qui « pop » quand il augmente.
-- **Des sons 8-bit** générés en direct, façon console rétro.
+- **Une musique dark fantasy chill** et **des sons 8-bit**, tous générés en direct par le code, façon console rétro.
 - **Un écran adaptatif** : le jeu s'ajuste à toutes les tailles d'écran, en paysage comme en portrait.
 
 ## 🛠️ Fabrication
@@ -83,16 +83,14 @@ game.js      → tout le jeu : dessin, physique, sons, écrans
 
 ## 📝 Mises à jour
 
-### V1.2 — 4 décembre 2026
-- Nouveau bouton **MENU** après une partie pour revenir à l'écran principal (ou touche **Échap**)
-- Les boutons **MENU** et **BOUTIQUE** sont maintenant côte à côte sous les scores
-- Ajout d'un compteur de visites (sans cookies)
-
 ### V1.1 — 4 décembre 2026
 - Nouvelle **boutique de dragons** : 5 dragons à débloquer (Vert, Braise, Givre, Ombre, Roi d'Or)
 - Les gemmes ramassées sont gardées dans une **cagnotte** sauvegardée d'une partie à l'autre
 - Le Roi d'Or laisse une traînée d'étincelles dorées
+- Nouvelle **musique d'ambiance dark fantasy** (se coupe avec le bouton SON ou la touche M)
+- Nouveau bouton **MENU** après une partie pour revenir à l'écran principal (ou touche **Échap**)
 - Le nombre de gemmes gagnées s'affiche à la fin de la partie
+- Ajout d'un compteur de visites (sans cookies)
 
 ### V1.0 — 3 décembre 2026
 - Première version du jeu : dragon, tours de château, gemmes, bouclier, médailles et meilleur score

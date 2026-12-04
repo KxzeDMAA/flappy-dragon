@@ -334,6 +334,7 @@ const Sound = {
       if (AC) this.ac = new AC();
     }
     if (this.ac && this.ac.state === 'suspended') this.ac.resume();
+    if (this.ac) Music.start(); // la musique démarre au premier clic / toucher
   },
   // Un "bip" : oscillateur + enveloppe de volume, avec glissement de fréquence optionnel
   tone(freq, dur, { type = 'square', to = null, vol = 0.12, delay = 0 } = {}) {
@@ -369,6 +370,101 @@ const Sound = {
   shieldBreak() { this.noise(0.25, 0.18); this.tone(900, 0.3, { to: 150, vol: 0.08 }); },
   death()  { this.noise(0.45, 0.28); this.tone(440, 0.7, { type: 'sawtooth', to: 40, vol: 0.12, delay: 0.05 }); },
 };
+
+/* ---------- 5 bis. Musique "dark fantasy chill" générée en direct ----------
+   Une boucle de 4 accords en ré mineur, jouée par 4 "instruments" :
+   - une nappe sombre et douce (pad) qui tient chaque accord
+   - une basse lente
+   - un arpège qui égrène les notes de l'accord
+   - une petite cloche de temps en temps
+   Le tout passe dans un écho pour une ambiance rêveuse.               */
+const midiToFreq = m => 440 * Math.pow(2, (m - 69) / 12);
+
+const Music = {
+  BPM: 70,
+  VOLUME: 0.55,
+  // Accords (notes MIDI) : Rém - Sib - Solm - La
+  CHORDS: [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]],
+  // Ordre des notes de l'arpège (indice dans l'accord ; -1 = silence)
+  ARP: [0, 1, 2, 1, 0, 2, 1, -1],
+  playing: false, step: 0, nextTime: 0, bus: null,
+
+  start() {
+    if (this.playing) return;
+    const ac = Sound.ac;
+    this.playing = true;
+    // Bus de la musique : volume général -> sortie, + un écho (delay) qui se répète
+    this.bus = ac.createGain();
+    this.bus.gain.value = Sound.muted ? 0 : this.VOLUME;
+    const echo = ac.createDelay(), feedback = ac.createGain(), wet = ac.createGain();
+    echo.delayTime.value = (60 / this.BPM) * 0.75; // écho calé sur le tempo
+    feedback.gain.value = 0.35;
+    wet.gain.value = 0.3;
+    this.bus.connect(ac.destination);
+    this.bus.connect(echo); echo.connect(feedback); feedback.connect(echo); echo.connect(wet); wet.connect(ac.destination);
+    this.nextTime = ac.currentTime + 0.1;
+    // Programmateur : toutes les 100 ms, on prépare les notes des 0,4 prochaines secondes
+    setInterval(() => this.schedule(), 100);
+  },
+
+  schedule() {
+    const ac = Sound.ac, stepDur = 60 / this.BPM / 2; // une croche
+    if (this.nextTime < ac.currentTime) this.nextTime = ac.currentTime + 0.05; // rattrapage après une pause
+    while (this.nextTime < ac.currentTime + 0.4) {
+      this.playStep(this.step, this.nextTime, stepDur);
+      this.nextTime += stepDur;
+      this.step++;
+    }
+  },
+
+  // Joue une note : forme d'onde, fréquence, début, durée, volume, attaque, filtre
+  note(type, freq, t, dur, vol, attack = 0.01, cutoff = 4000) {
+    const ac = Sound.ac;
+    const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+    o.type = type; o.frequency.value = freq;
+    f.type = 'lowpass'; f.frequency.value = cutoff;      // adoucit le son
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack); // montée
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur); // extinction
+    o.connect(f).connect(g).connect(this.bus);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+
+  playStep(step, t, stepDur) {
+    const barLen = 8;                                     // 8 croches par accord
+    const chord = this.CHORDS[Math.floor(step / barLen) % this.CHORDS.length];
+    const inBar = step % barLen;
+    if (inBar === 0) {
+      // Nappe : 2 oscillateurs légèrement désaccordés par note, très filtrés
+      for (const n of chord) {
+        this.note('sawtooth', midiToFreq(n) * 0.997, t, stepDur * barLen + 0.6, 0.025, 1.2, 700);
+        this.note('sawtooth', midiToFreq(n) * 1.003, t, stepDur * barLen + 0.6, 0.025, 1.2, 700);
+      }
+    }
+    if (inBar === 0 || inBar === 4) {                    // basse lente
+      this.note('triangle', midiToFreq(chord[0] - 12), t, stepDur * 4, 0.12, 0.05, 600);
+    }
+    const a = this.ARP[inBar];                            // arpège
+    if (a >= 0) this.note('triangle', midiToFreq(chord[a] + 12), t, 0.6, 0.045, 0.01, 2500);
+    if (step % 16 === 0) {                                // cloche toutes les 2 mesures
+      this.note('sine', midiToFreq(chord[2] + 24), t, 2.5, 0.035, 0.01, 6000);
+    }
+  },
+
+  // Coupe / remet la musique en douceur (bouton SON)
+  setMuted(m) {
+    if (!this.bus) return;
+    const t = Sound.ac.currentTime;
+    this.bus.gain.cancelScheduledValues(t);
+    this.bus.gain.setTargetAtTime(m ? 0 : this.VOLUME, t, 0.1);
+  },
+};
+
+// Onglet caché = on met le son en pause (évite que la musique s'emballe au retour)
+document.addEventListener('visibilitychange', () => {
+  if (!Sound.ac) return;
+  if (document.hidden) Sound.ac.suspend(); else Sound.ac.resume();
+});
 
 /* ---------- 6. Sauvegarde (localStorage, protégée par try/catch) ---------- */
 function loadNum(key) { try { return parseInt(localStorage.getItem(key), 10) || 0; } catch (e) { return 0; } }
@@ -887,7 +983,7 @@ function drawTitle() {
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
-  text('V1.2', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
+  text('V1.1', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
@@ -1039,6 +1135,7 @@ function refreshMute() {
 }
 function toggleMute() {
   Sound.muted = !Sound.muted;
+  Music.setMuted(Sound.muted);
   save('flappyDragonMuted', Sound.muted ? 1 : 0);
   refreshMute();
 }
