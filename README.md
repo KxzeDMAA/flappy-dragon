@@ -75,13 +75,15 @@ Les gemmes que tu ramasses ne servent pas qu'au score : elles vont aussi dans ta
 Le jeu est écrit en **HTML, CSS et JavaScript**, sans aucune bibliothèque ni image externe :
 
 - tout le pixel art (dragon, tours, gemmes, décor) est **dessiné par le code** dans un canvas ;
-- les sons sont **synthétisés** avec la Web Audio API ;
+- les sons et la musique sont **synthétisés** avec la Web Audio API ;
 - la police rétro est *Press Start 2P* (Google Fonts).
 
 ```
 index.html   → la page du jeu
 style.css    → l'affichage plein écran en pixels nets
-game.js      → tout le jeu : dessin, physique, sons, écrans
+game.js      → tout le jeu : dessin, physique, sons, musique, écrans
+manifest.json → le mode « appli » plein écran sur mobile
+icons/       → l'icône du jeu
 ```
 
 ## 📝 Mises à jour
