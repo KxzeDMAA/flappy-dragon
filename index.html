@@ -6,22 +6,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Flappy Dragon</title>
 
+  <!-- Mode "appli" : une fois ajouté à l'écran d'accueil, le jeu s'ouvre en plein écran -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f0424">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Flappy Dragon">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+
   <!-- Police pixel "Press Start 2P" -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 
   <!-- "?v=..." : à changer à chaque mise à jour pour forcer le navigateur à recharger -->
-  <link rel="stylesheet" href="style.css?v=1.1b">
+  <link rel="stylesheet" href="style.css?v=1.1c">
 </head>
 <body>
   <!-- Tout le jeu est dessiné dans ce canvas -->
   <canvas id="game" aria-label="Flappy Dragon"></canvas>
 
-  <!-- Bouton pour couper / remettre le son (touche M aussi) -->
-  <button id="mute" type="button" tabindex="-1" aria-label="Couper le son">SON ON</button>
+  <!-- Boutons en haut à droite : son (touche M) et plein écran (touche F) -->
+  <div id="hud">
+    <button id="mute" class="pixel-btn" type="button" tabindex="-1" aria-label="Couper le son">SON ON</button>
+    <button id="fullscreen" class="pixel-btn" type="button" tabindex="-1" aria-label="Plein écran">PLEIN ECRAN</button>
+  </div>
 
-  <script src="game.js?v=1.1b"></script>
+  <!-- Astuce affichée sur iPhone (Safari n'autorise pas le plein écran pour un site) -->
+  <div id="ios-tip" class="hidden" role="dialog">
+    Pour jouer en plein écran sur iPhone :<br>
+    appuie sur <b>Partager</b> puis<br>
+    <b>« Sur l'écran d'accueil »</b>.<br>
+    Lance ensuite le jeu depuis son icône !
+    <br><button id="ios-tip-close" class="pixel-btn" type="button" tabindex="-1">OK</button>
+  </div>
+
+  <script src="game.js?v=1.1c"></script>
 
   <!-- Compteur de visites GoatCounter (sans cookies) : https://kxzedmaa.goatcounter.com -->
   <script data-goatcounter="https://kxzedmaa.goatcounter.com/count"

@@ -1143,5 +1143,38 @@ muteBtn.addEventListener('click', () => { Sound.init(); toggleMute(); muteBtn.bl
 Sound.muted = loadNum('flappyDragonMuted') === 1;
 refreshMute();
 
+/* ---------- 14. Plein écran ---------- */
+const fsBtn = document.getElementById('fullscreen');
+const iosTip = document.getElementById('ios-tip');
+const root = document.documentElement;
+// Le navigateur sait-il mettre une page en plein écran ? (non sur iPhone)
+const canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+// Déjà lancé comme une appli depuis l'écran d'accueil ? Alors le bouton est inutile
+const isInstalledApp = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+  || window.navigator.standalone === true;
+
+function refreshFullscreen() {
+  fsBtn.textContent = isFullscreen() ? 'QUITTER' : 'PLEIN ECRAN';
+  fsBtn.setAttribute('aria-label', isFullscreen() ? 'Quitter le plein écran' : 'Plein écran');
+}
+function toggleFullscreen() {
+  if (!canFullscreen) { iosTip.classList.remove('hidden'); return; } // iPhone : on montre l'astuce
+  if (isFullscreen()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    const p = req.call(root);
+    if (p && p.catch) p.catch(() => {}); // refusé par le navigateur : on ne fait rien
+  }
+}
+if (isInstalledApp) fsBtn.classList.add('hidden');
+fsBtn.addEventListener('click', () => { Sound.init(); toggleFullscreen(); fsBtn.blur(); });
+document.getElementById('ios-tip-close').addEventListener('click', () => iosTip.classList.add('hidden'));
+document.addEventListener('fullscreenchange', refreshFullscreen);
+document.addEventListener('webkitfullscreenchange', refreshFullscreen);
+window.addEventListener('keydown', e => { if (e.code === 'KeyF') toggleFullscreen(); }); // touche F
+refreshFullscreen();
+
 // Pré-charge la police pour que le texte du canvas l'utilise vite
 if (document.fonts && document.fonts.load) document.fonts.load('16px "Press Start 2P"');

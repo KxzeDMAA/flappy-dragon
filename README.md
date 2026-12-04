@@ -10,6 +10,8 @@
 
 Aucune installation : le jeu se lance directement dans le navigateur, sur **ordinateur comme sur mobile**.
 
+📱 **Sur iPhone**, pour jouer en plein écran : dans Safari, appuie sur **Partager** puis **« Sur l'écran d'accueil »**, et lance le jeu depuis son icône.
+
 ---
 
 ## 🎮 Comment jouer
@@ -18,6 +20,7 @@ Aucune installation : le jeu se lance directement dans le navigateur, sur **ordi
 |---|---|---|
 | Battre des ailes | Clic, **Espace** ou **↑** | Toucher l'écran |
 | Couper / remettre le son | Touche **M** ou bouton *SON* | Bouton *SON* |
+| Plein écran | Touche **F** ou bouton *PLEIN ECRAN* | Bouton *PLEIN ECRAN* (Android) |
 | Ouvrir la boutique | Touche **B** ou bouton *BOUTIQUE* | Bouton *BOUTIQUE* |
 | Revenir au menu (après une partie) | Touche **Échap** ou bouton *MENU* | Bouton *MENU* |
 
@@ -89,6 +92,8 @@ game.js      → tout le jeu : dessin, physique, sons, écrans
 - Le Roi d'Or laisse une traînée d'étincelles dorées
 - Nouvelle **musique d'ambiance dark fantasy** (se coupe avec le bouton SON ou la touche M)
 - Nouveau bouton **MENU** après une partie pour revenir à l'écran principal (ou touche **Échap**)
+- Nouveau bouton **PLEIN ECRAN** (touche **F** sur ordinateur)
+- Le jeu peut être ajouté à l'écran d'accueil du téléphone et s'ouvre alors en plein écran, comme une appli
 - Le nombre de gemmes gagnées s'affiche à la fin de la partie
 - Ajout d'un compteur de visites (sans cookies)
 

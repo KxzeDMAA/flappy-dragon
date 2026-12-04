@@ -26,12 +26,20 @@ html, body {
   cursor: pointer;
 }
 
-/* Bouton son, style pixel */
-#mute {
+/* Colonne de boutons en haut à droite (son + plein écran) */
+#hud {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
   right: max(10px, env(safe-area-inset-right));
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Boutons style pixel */
+.pixel-btn {
   padding: 8px 10px;
   font-family: inherit;
   font-size: 10px;
@@ -42,5 +50,27 @@ html, body {
   cursor: pointer;
   touch-action: manipulation;
 }
-#mute:active { transform: translate(2px, 2px); }
-#mute.off { color: #8a7aa8; border-color: #6a5a88; }
+.pixel-btn:active { transform: translate(2px, 2px); }
+.pixel-btn.off { color: #8a7aa8; border-color: #6a5a88; }
+.hidden { display: none !important; }
+
+/* Astuce iPhone : ajouter le jeu à l'écran d'accueil */
+#ios-tip {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(320px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 14px;
+  font-size: 9px;
+  line-height: 1.8;
+  color: #fff3c4;
+  background: #2a1645;
+  border: 3px solid #d9b56b;
+  box-shadow: 0 0 0 3px #140a24;
+  text-align: center;
+}
+#ios-tip b { color: #ffd23f; font-weight: normal; }
+#ios-tip .pixel-btn { margin-top: 10px; }
