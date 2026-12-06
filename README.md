@@ -1,8 +1,8 @@
-# 🐉 Flappy Dragon — Version 1.1
+# 🐉 Flappy Dragon — Version 1.2
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
 
-> 🆕 **Nouveau dans la V1.1 : boutique de dragons, musique dark fantasy et bouton MENU !** Le jeu est encore au début, d'autres mises à jour arrivent.
+> 🆕 **Nouveau dans la V1.2 : 4 mondes à traverser ! Plus tu vas loin, plus le décor change.** Le jeu est encore au début, d'autres mises à jour arrivent.
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
@@ -37,6 +37,17 @@ Le principe est simple, la maîtrise beaucoup moins : chaque battement d'ailes f
 
 La difficulté augmente doucement au fil de la partie : le défilement accélère et les passages entre les tours se resserrent.
 
+## 🌍 Les mondes
+
+Plus tu passes de tours, plus tu voyages loin. Le décor change alors en douceur et le nom du nouveau monde s'affiche à l'écran :
+
+| Monde | À partir de | Ambiance |
+|---|---|---|
+| 🌙 Nuit violette | Départ | Ciel violet étoilé, châteaux illuminés |
+| 🔥 Forêt en flammes | 15 tours | Ciel rouge, lune de sang, braises qui s'envolent |
+| ❄️ Montagnes de glace | 30 tours | Ciel bleu glacé, tours gelées, neige qui tombe |
+| 👻 Royaume des ombres | 50 tours | Nuit noire, lune verte, feux follets |
+
 ## 🏅 Médailles
 
 À la fin de chaque partie, ton score te rapporte une médaille :
@@ -64,7 +75,7 @@ Les gemmes que tu ramasses ne servent pas qu'au score : elles vont aussi dans ta
 
 ## ✨ Ce qui rend le jeu vivant
 
-- **Un décor en parallaxe** : ciel violet étoilé qui scintille, lune, montagnes enneigées, châteaux illuminés et forêt de sapins qui défilent à des vitesses différentes pour donner de la profondeur.
+- **Un décor en parallaxe** : ciel étoilé qui scintille, lune, montagnes, châteaux illuminés et forêt de sapins qui défilent à des vitesses différentes pour donner de la profondeur.
 - **Un dragon animé** qui bat des ailes et s'incline selon sa vitesse.
 - **Des effets satisfaisants** : particules à chaque battement d'ailes et à chaque gemme, tremblement d'écran et flash à la mort, score qui « pop » quand il augmente.
 - **Une musique dark fantasy chill** et **des sons 8-bit**, tous générés en direct par le code, façon console rétro.
@@ -87,6 +98,12 @@ icons/       → l'icône du jeu
 ```
 
 ## 📝 Mises à jour
+
+### V1.2 — 6 décembre 2026
+- **4 mondes** à traverser : Nuit violette, Forêt en flammes (15 tours), Montagnes de glace (30 tours) et Royaume des ombres (50 tours)
+- Le ciel, la lune, les montagnes, les châteaux, la forêt, les tours et le sol changent de couleurs avec un **fondu en douceur**
+- **Particules d'ambiance** propres à chaque monde : braises, neige et feux follets
+- Le **nom du monde** s'affiche à l'écran avec un petit jingle quand on y entre
 
 ### V1.1 — 4 décembre 2026
 - Nouvelle **boutique de dragons** : 5 dragons à débloquer (Vert, Braise, Givre, Ombre, Roi d'Or)

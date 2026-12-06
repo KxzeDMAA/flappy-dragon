@@ -187,23 +187,68 @@ const SHIELD_IMG = spriteCanvas(
 // Étoile au centre des médailles (7 x 7)
 const STAR_ROWS = ['...d...', '...d...', 'ddddddd', '.ddddd.', '..ddd..', '.dd.dd.', 'd.....d'];
 
-/* ---------- 4. Décors pré-dessinés (une seule fois) ---------- */
+/* ---------- 4. Les mondes et leurs décors pré-dessinés ----------
+   Le décor change au fil des tours passées. Chaque monde a sa palette
+   de couleurs ; les décors sont dessinés une fois par monde au démarrage.
+   "at" = nombre de tours passées pour entrer dans ce monde.            */
+const BIOMES = [
+  { name: 'NUIT VIOLETTE', at: 0,
+    sky: ['#0f0424', '#2a0d52', '#4b1a7a', '#7b2f8f', '#c4577f'], star: '#d9ccff',
+    moon: ['#f6ecc9', '#ddd0a5'], mountain: ['#3a1f5e', '#5e3b8a', '#d9cbef'],
+    castle: '#2a1346', trees: '#170a29', flag: '#e8483b', light: '#ffcf5a',
+    ground: ['#3b2547', '#4e3560', '#2c1a38', '#2f6b42', '#4a9a5c', '#7fd08a'],
+    stone: ['#2b2540', '#7d77a0', '#6d6688', '#9a94bd', '#5c5578', '#140f22', '#8a84ad'],
+    ambient: null },
+  { name: 'FORET EN FLAMMES', at: 15,
+    sky: ['#1a0505', '#3d0a0a', '#7a1c0c', '#c2410c', '#f59e0b'], star: '#ffd0a0',
+    moon: ['#ff6b4a', '#c23a22'], mountain: ['#3a0f0f', '#7a2a1a', '#ff8a3d'],
+    castle: '#2a0808', trees: '#140303', flag: '#ffb347', light: '#ff6b2a',
+    ground: ['#2a1010', '#4a1a10', '#1a0808', '#5a1a0a', '#c2410c', '#ffb347'],
+    stone: ['#1a0a08', '#6b3a2e', '#5a2e24', '#8f5040', '#40201a', '#0a0404', '#7a4535'],
+    ambient: 'embers' },
+  { name: 'MONTAGNES DE GLACE', at: 30,
+    sky: ['#030b1f', '#0b2a4a', '#1d5a80', '#4a9cc0', '#bfe6f5'], star: '#e0f4ff',
+    moon: ['#f0faff', '#b8d8e8'], mountain: ['#1e4466', '#5a8fb5', '#ffffff'],
+    castle: '#14304a', trees: '#0a1c2e', flag: '#9fe0ff', light: '#9fe0ff',
+    ground: ['#2a4a66', '#3d6688', '#1c3550', '#a8d8ef', '#ffffff', '#ffffff'],
+    stone: ['#1c3550', '#8fb8d8', '#7aa5c8', '#c8e4f5', '#5a85a8', '#0a1c2e', '#a8cce5'],
+    ambient: 'snow' },
+  { name: 'ROYAUME DES OMBRES', at: 50,
+    sky: ['#000000', '#0a0014', '#1a0033', '#2e0a4a', '#4a1060'], star: '#b388ff',
+    moon: ['#3dffa0', '#20a868'], mountain: ['#12061f', '#3d1a5c', '#7c4dff'],
+    castle: '#0a0314', trees: '#050108', flag: '#3dffa0', light: '#3dffa0',
+    ground: ['#120820', '#2a1040', '#080210', '#2a0a40', '#7c4dff', '#b388ff'],
+    stone: ['#08030f', '#2e2440', '#251c35', '#4a3a66', '#1a1228', '#000000', '#3a2e52'],
+    ambient: 'wisps' },
+];
+// Quel monde pour un nombre de tours donné ?
+function biomeIndexFor(towersPassed) {
+  let idx = 0;
+  BIOMES.forEach((b, i) => { if (towersPassed >= b.at) idx = i; });
+  return idx;
+}
 
-// Montagnes lointaines avec neige au sommet
-function buildMountains() {
-  const h = 160, [c, g] = makeCanvas(LAYER_W, h);
+// Petit générateur aléatoire "à graine" : mêmes formes pour chaque monde
+// (seules les couleurs changent, donc le fondu entre deux mondes est propre)
+function makeRng(seed) {
+  return (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+}
+
+// Montagnes lointaines (couleur, liseré, sommets)
+function buildMountains(b) {
+  const h = 160, [c, g] = makeCanvas(LAYER_W, h), [fill, rim, snow] = b.mountain;
   for (let x = 0; x < LAYER_W; x++) {
     const top = Math.round(70 + tileWave(x, [[26, 2, 0.5], [12, 5, 1.3], [6, 11, 2.1], [3, 23, 0.7]]));
-    g.fillStyle = '#3a1f5e'; g.fillRect(x, top, 1, h - top);
-    g.fillStyle = '#5e3b8a'; g.fillRect(x, top, 1, 1);                 // liseré éclairé
-    if (top < 46) { g.fillStyle = '#d9cbef'; g.fillRect(x, top, 1, Math.min(46 - top, 5) + (x % 3)); } // neige
+    g.fillStyle = fill; g.fillRect(x, top, 1, h - top);
+    g.fillStyle = rim; g.fillRect(x, top, 1, 1);                       // liseré éclairé
+    if (top < 46) { g.fillStyle = snow; g.fillRect(x, top, 1, Math.min(46 - top, 5) + (x % 3)); } // sommets
   }
   return c;
 }
 
 // Un château en silhouette (rempart + 3 tours à toit pointu, fenêtres allumées)
-function drawCastle(g, cx, base, s, col) {
-  const R = Math.round;
+function drawCastle(g, cx, base, s, b) {
+  const R = Math.round, col = b.castle;
   const tower = (x, w, th) => {
     x = R(x); w = R(w); th = R(th);
     g.fillStyle = col; g.fillRect(x, base - th, w, th + 6);
@@ -213,36 +258,37 @@ function drawCastle(g, cx, base, s, col) {
       g.fillRect(x + R((w - rw) / 2), base - th - rh + i, rw, 1);
     }
     g.fillRect(x + R(w / 2), base - th - rh - 5, 1, 5); // mât
-    g.fillStyle = '#e8483b'; g.fillRect(x + R(w / 2) + 1, base - th - rh - 5, 3, 2); // drapeau
-    g.fillStyle = '#ffcf5a'; g.fillRect(x + R(w / 2) - 1, base - th + 5, 2, 3);      // fenêtre
+    g.fillStyle = b.flag; g.fillRect(x + R(w / 2) + 1, base - th - rh - 5, 3, 2);   // drapeau
+    g.fillStyle = b.light; g.fillRect(x + R(w / 2) - 1, base - th + 5, 2, 3);       // fenêtre
   };
   const kw = R(40 * s), kh = R(26 * s), left = cx - R(kw / 2);
   g.fillStyle = col; g.fillRect(left, base - kh, kw, kh + 6);           // rempart
   for (let x = left; x < left + kw; x += 4) g.fillRect(x, base - kh - 3, 2, 3); // créneaux
-  g.fillStyle = '#ffcf5a';
+  g.fillStyle = b.light;
   for (let i = 0; i < 3; i++) g.fillRect(R(left + 6 + i * kw / 3), base - kh + 8, 2, 2);
-  g.fillStyle = '#12081f'; g.fillRect(cx - 3, base - 8, 6, 14); g.fillRect(cx - 2, base - 9, 4, 1); // porte
+  g.fillStyle = '#000000'; g.globalAlpha = 0.5;                         // porte
+  g.fillRect(cx - 3, base - 8, 6, 14); g.fillRect(cx - 2, base - 9, 4, 1); g.globalAlpha = 1;
   tower(left - 8, 10 * s, 40 * s);
   tower(left + kw - 2, 10 * s, 40 * s);
   tower(cx - R(6 * s), 12 * s, 58 * s);
 }
 
 // Collines + châteaux
-function buildCastles() {
-  const h = 120, [c, g] = makeCanvas(LAYER_W, h), col = '#2a1346';
+function buildCastles(b) {
+  const h = 120, [c, g] = makeCanvas(LAYER_W, h);
   const hill = x => Math.round(96 + tileWave(x, [[7, 3, 0.4], [4, 7, 1.9], [2, 13, 0.3]]));
-  g.fillStyle = col;
+  g.fillStyle = b.castle;
   for (let x = 0; x < LAYER_W; x++) g.fillRect(x, hill(x), 1, h);
-  drawCastle(g, 110, hill(110) + 2, 1, col);
-  drawCastle(g, 360, hill(360) + 2, 0.75, col);
+  drawCastle(g, 110, hill(110) + 2, 1, b);
+  drawCastle(g, 360, hill(360) + 2, 0.75, b);
   return c;
 }
 
 // Forêt de sapins au premier plan
-function buildTrees() {
-  const h = 70, [c, g] = makeCanvas(LAYER_W, h), col = '#170a29';
+function buildTrees(b) {
+  const h = 70, [c, g] = makeCanvas(LAYER_W, h), r = makeRng(42);
   const hill = x => Math.round(48 + tileWave(x, [[5, 4, 0.3], [3, 9, 1.1]]));
-  g.fillStyle = col;
+  g.fillStyle = b.trees;
   for (let x = 0; x < LAYER_W; x++) g.fillRect(x, hill(x), 1, h);
   const pine = (x, base, th) => {
     g.fillRect(x, base - 3, 1, 4); // tronc
@@ -251,8 +297,8 @@ function buildTrees() {
       g.fillRect(x - Math.max(0, w), base - 3 - th + i, Math.max(0, w) * 2 + 1, 1);
     }
   };
-  for (let x = 4; x < LAYER_W; x += Math.round(rand(9, 18))) {
-    const th = Math.round(rand(12, 26));
+  for (let x = 4; x < LAYER_W; x += Math.round(r(9, 18))) {
+    const th = Math.round(r(12, 26));
     // dessiné aussi décalé de ±LAYER_W pour que la couche boucle sans coupure
     for (const ox of [0, LAYER_W, -LAYER_W]) pine(x + ox, hill(x) + 3, th);
   }
@@ -260,68 +306,73 @@ function buildTrees() {
 }
 
 // Remplit une zone de briques de pierre (utilisé pour les tours)
-function brickFill(g, x0, y0, w, h) {
+// s = couleurs : [mortier, brique, brique foncée, reflet, ombre, contour, merlon]
+function brickFill(g, x0, y0, w, h, s, r) {
   g.save();
   g.beginPath(); g.rect(x0, y0, w, h); g.clip();
-  g.fillStyle = '#2b2540'; g.fillRect(x0, y0, w, h); // mortier
-  for (let r = 0; r * 6 < h; r++) {
-    const y = y0 + r * 6, shift = r % 2 ? -5 : 0;
+  g.fillStyle = s[0]; g.fillRect(x0, y0, w, h); // mortier
+  for (let row = 0; row * 6 < h; row++) {
+    const y = y0 + row * 6, shift = row % 2 ? -5 : 0;
     for (let x = x0 + shift; x < x0 + w; x += 10) {
-      g.fillStyle = Math.random() < 0.2 ? '#6d6688' : '#7d77a0'; g.fillRect(x + 1, y + 1, 9, 5);
-      g.fillStyle = '#9a94bd'; g.fillRect(x + 1, y + 1, 9, 1); // reflet
-      g.fillStyle = '#5c5578'; g.fillRect(x + 1, y + 5, 9, 1); // ombre
+      g.fillStyle = r() < 0.2 ? s[2] : s[1]; g.fillRect(x + 1, y + 1, 9, 5);
+      g.fillStyle = s[3]; g.fillRect(x + 1, y + 1, 9, 1); // reflet
+      g.fillStyle = s[4]; g.fillRect(x + 1, y + 5, 9, 1); // ombre
     }
   }
   // volume "cylindrique" : bord gauche éclairé, bord droit dans l'ombre
   g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x0, y0, 3, h);
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x0 + w - 7, y0, 7, h);
   g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(x0 + w - 3, y0, 3, h);
-  g.fillStyle = '#140f22'; g.fillRect(x0, y0, 1, h); g.fillRect(x0 + w - 1, y0, 1, h); // contour
+  g.fillStyle = s[5]; g.fillRect(x0, y0, 1, h); g.fillRect(x0 + w - 1, y0, 1, h); // contour
   g.restore();
 }
 
 // Corps des tours (texture verticale) et chapiteau à créneaux
 const TW = CFG.TOWER_W, CAP_W = TW + 8, CAP_H = 12;
-function buildTowerBody() { const [c, g] = makeCanvas(TW, 1024); brickFill(g, 0, 0, TW, 1024); return c; }
-function buildTowerCap() {
-  const [c, g] = makeCanvas(CAP_W, CAP_H);
+function buildTowerBody(b) { const [c, g] = makeCanvas(TW, 1024); brickFill(g, 0, 0, TW, 1024, b.stone, makeRng(7)); return c; }
+function buildTowerCap(b) {
+  const [c, g] = makeCanvas(CAP_W, CAP_H), s = b.stone;
   for (let x = 0; x < CAP_W; x += 6) {           // créneaux (merlons)
-    g.fillStyle = '#140f22'; g.fillRect(x, 0, 4, 5);
-    g.fillStyle = '#8a84ad'; g.fillRect(x + 1, 1, 2, 4);
+    g.fillStyle = s[5]; g.fillRect(x, 0, 4, 5);
+    g.fillStyle = s[6]; g.fillRect(x + 1, 1, 2, 4);
   }
-  brickFill(g, 0, 4, CAP_W, CAP_H - 4);
-  g.fillStyle = '#140f22'; g.fillRect(0, 4, CAP_W, 1); g.fillRect(0, CAP_H - 1, CAP_W, 1);
+  brickFill(g, 0, 4, CAP_W, CAP_H - 4, s, makeRng(11));
+  g.fillStyle = s[5]; g.fillRect(0, 4, CAP_W, 1); g.fillRect(0, CAP_H - 1, CAP_W, 1);
   return c;
 }
 
-// Tuile de sol (herbe + terre + cailloux), 32 px de large, se répète
-function buildGround() {
-  const [c, g] = makeCanvas(32, CFG.GROUND_H);
-  g.fillStyle = '#3b2547'; g.fillRect(0, 0, 32, CFG.GROUND_H);
-  for (let i = 0; i < 14; i++) { g.fillStyle = pick(['#4e3560', '#2c1a38']); g.fillRect(Math.floor(rand(0, 31)), Math.floor(rand(6, CFG.GROUND_H - 1)), 2, 1); }
-  g.fillStyle = '#2f6b42'; g.fillRect(0, 0, 32, 5);
-  g.fillStyle = '#4a9a5c'; g.fillRect(0, 0, 32, 2);
-  for (let x = 0; x < 32; x += 4) { g.fillStyle = '#2f6b42'; g.fillRect(x + 1, 5, 2, 1 + (x % 8 === 0 ? 1 : 0)); } // herbe qui pend
-  g.fillStyle = '#7fd08a'; for (let x = 2; x < 32; x += 7) g.fillRect(x, 0, 1, 1);
+// Tuile de sol, 32 px de large, se répète
+// couleurs : [terre, caillou clair, caillou foncé, herbe foncée, herbe, pointes]
+function buildGround(b) {
+  const [c, g] = makeCanvas(32, CFG.GROUND_H), [dirt, p1, p2, grassDark, grass, tip] = b.ground, r = makeRng(3);
+  g.fillStyle = dirt; g.fillRect(0, 0, 32, CFG.GROUND_H);
+  for (let i = 0; i < 14; i++) { g.fillStyle = r() < 0.5 ? p1 : p2; g.fillRect(Math.floor(r(0, 31)), Math.floor(r(6, CFG.GROUND_H - 1)), 2, 1); }
+  g.fillStyle = grassDark; g.fillRect(0, 0, 32, 5);
+  g.fillStyle = grass; g.fillRect(0, 0, 32, 2);
+  for (let x = 0; x < 32; x += 4) { g.fillStyle = grassDark; g.fillRect(x + 1, 5, 2, 1 + (x % 8 === 0 ? 1 : 0)); } // herbe qui pend
+  g.fillStyle = tip; for (let x = 2; x < 32; x += 7) g.fillRect(x, 0, 1, 1);
   return c;
 }
 
 // Lune avec cratères
-function buildMoon() {
-  const [c, g] = makeCanvas(30, 30);
-  pixelCircle(g, 15, 15, 12, '#f6ecc9');
-  pixelCircle(g, 11, 12, 2, '#ddd0a5');
-  pixelCircle(g, 19, 18, 3, '#ddd0a5');
-  pixelCircle(g, 18, 9, 1, '#ddd0a5');
-  pixelCircle(g, 10, 20, 1, '#ddd0a5');
+function buildMoon(b) {
+  const [c, g] = makeCanvas(30, 30), [col, crater] = b.moon;
+  pixelCircle(g, 15, 15, 12, col);
+  pixelCircle(g, 11, 12, 2, crater);
+  pixelCircle(g, 19, 18, 3, crater);
+  pixelCircle(g, 18, 9, 1, crater);
+  pixelCircle(g, 10, 20, 1, crater);
   return c;
 }
 
-const LAYERS = { mountains: buildMountains(), castles: buildCastles(), trees: buildTrees() };
-const TOWER_BODY = buildTowerBody();
-const TOWER_CAP = buildTowerCap();
-const GROUND_TILE = buildGround();
-const MOON = buildMoon();
+// On pré-dessine tous les décors de chaque monde
+for (const b of BIOMES) {
+  b.layers = { mountains: buildMountains(b), castles: buildCastles(b), trees: buildTrees(b) };
+  b.towerBody = buildTowerBody(b);
+  b.towerCap = buildTowerCap(b);
+  b.groundTile = buildGround(b);
+  b.moonImg = buildMoon(b);
+}
 
 /* ---------- 5. Sons 8-bit (Web Audio, générés à la volée) ---------- */
 const Sound = {
@@ -368,6 +419,8 @@ const Sound = {
   gem()    { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.09, { type: 'triangle', vol: 0.16, delay: i * 0.05 })); },
   shield() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.1, { vol: 0.07, delay: i * 0.06 })); },
   shieldBreak() { this.noise(0.25, 0.18); this.tone(900, 0.3, { to: 150, vol: 0.08 }); },
+  // Petit jingle mystérieux quand on entre dans un nouveau monde
+  biome()  { [392, 466, 587, 784, 932].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', vol: 0.1, delay: i * 0.09 })); },
   death()  { this.noise(0.45, 0.28); this.tone(440, 0.7, { type: 'sawtooth', to: 40, vol: 0.12, delay: 0.05 }); },
 };
 
@@ -487,6 +540,12 @@ let towers = [], pickups = [], particles = [], floaters = [];
 let score = 0, passed = 0, best = loadNum('flappyDragonBest'), newBest = false, medal = null;
 let scroll = 0, speed = CFG.SPEED_START, shake = 0, flash = 0, scorePop = 0;
 
+// Monde actuel : le décor passe en fondu de "prevBiome" à "curBiome" (biomeBlend 0 -> 1)
+let curBiome = 0, prevBiome = 0, biomeBlend = 1;
+let bannerT = 0;      // temps restant d'affichage du nom du nouveau monde
+let towerCount = 0;   // nombre de tours créées pendant la partie
+let ambient = [];     // particules d'ambiance : braises, neige, feux follets
+
 // Boutique : gemmes en poche, dragons achetés, dragon équipé (tout est sauvegardé)
 let wallet = loadNum('flappyDragonGems');
 let owned = loadList('flappyDragonOwned', ['vert']);
@@ -531,8 +590,19 @@ function emit(x, y, n, colors, { speed: sp = [30, 90], angle = [0, Math.PI * 2],
 function floatText(x, y, str, color) { floaters.push({ x, y, str, color, life: 0.9 }); }
 
 /* ---------- 10. Logique de jeu ---------- */
+// Retour au premier monde (nouvelle partie ou menu)
+function resetBiome() {
+  curBiome = prevBiome = 0; biomeBlend = 1; bannerT = 0; towerCount = 0; ambient = [];
+}
+// Entrée dans un nouveau monde : fondu du décor + nom affiché + petit jingle
+function enterBiome(i) {
+  prevBiome = curBiome; curBiome = i; biomeBlend = 0; bannerT = 2.6;
+  Sound.biome();
+}
+
 function startGame() {
   towers = []; pickups = []; particles = []; floaters = [];
+  resetBiome();
   score = 0; passed = 0; newBest = false; medal = null; runGems = 0;
   speed = CFG.SPEED_START;
   Object.assign(dragon, { y: Math.round(H * 0.42), vy: 0, angle: 0, shield: false, invuln: 0 });
@@ -572,7 +642,9 @@ function spawnTower() {
   // le passage ne bouge pas trop d'une tour à l'autre (reste jouable)
   const gapY = last ? clamp(last.gapY + rand(-70, 70), minY, maxY) : rand(minY, maxY);
   const x = last ? last.x + CFG.TOWER_SPACING : W + 30;
-  towers.push({ x, gapY: Math.round(gapY), gap: Math.round(gap), passed: false, win: Math.random() < 0.6 });
+  // biome = monde de la tour : les tours du monde suivant arrivent déjà avec leur nouveau style
+  towers.push({ x, gapY: Math.round(gapY), gap: Math.round(gap), passed: false, win: Math.random() < 0.6,
+                biome: biomeIndexFor(towerCount++) });
 
   // Bonus entre la tour précédente et celle-ci
   if (last) {
@@ -633,6 +705,7 @@ function openShop() {
 // Retour au menu principal (écran titre) : on vide le terrain
 function goMenu() {
   towers = []; pickups = []; particles = []; floaters = [];
+  resetBiome();
   dragon.vy = 0; dragon.shield = false; dragon.invuln = 0;
   state = 'title'; stateTime = 0;
   Sound.tone(440, 0.06, { vol: 0.06 });
@@ -692,6 +765,8 @@ function updatePlay(dt) {
       t.passed = true; passed++;
       addScore(1);
       Sound.point();
+      const b = biomeIndexFor(passed);
+      if (b !== curBiome) enterBiome(b);   // on change de monde !
     }
   }
 
@@ -787,19 +862,87 @@ function update(dt) {
   // Textes flottants
   for (const f of floaters) { f.y -= 22 * dt; f.life -= dt; }
   floaters = floaters.filter(f => f.life > 0);
+
+  // Changement de monde : fondu du décor (1,5 s) et bannière
+  biomeBlend = Math.min(1, biomeBlend + dt / 1.5);
+  bannerT = Math.max(0, bannerT - dt);
+  updateAmbient(dt);
+}
+
+// Particules d'ambiance du monde actuel (elles ne bougent pas avec le jeu)
+function updateAmbient(dt) {
+  const kind = BIOMES[curBiome].ambient;
+  if (kind && ambient.length < 60 && Math.random() < dt * 25) {
+    if (kind === 'embers')      // braises qui montent du sol
+      ambient.push({ x: rand(0, W), y: groundY, vx: rand(-6, 6), vy: rand(-35, -18), life: rand(3, 5), size: pick([1, 1, 2]),
+                     color: pick(['#ff9f1c', '#ff6b2a', '#ffd23f']) });
+    else if (kind === 'snow')   // flocons qui tombent en biais
+      ambient.push({ x: rand(0, W + 40), y: -2, vx: rand(-14, -6), vy: rand(14, 28), life: 12, size: pick([1, 1, 2]),
+                     color: pick(['#ffffff', '#e0f4ff']) });
+    else if (kind === 'wisps')  // feux follets qui flottent
+      ambient.push({ x: rand(0, W), y: rand(groundY * 0.3, groundY), vx: rand(-8, 8), vy: rand(-10, -3), life: rand(2, 4), size: 1,
+                     color: pick(['#3dffa0', '#b388ff', '#7c4dff']) });
+  }
+  for (const p of ambient) {
+    p.x += (p.vx + Math.sin(time * 2 + p.y * 0.05) * 6) * dt;  // léger zigzag
+    p.y += p.vy * dt;
+    p.life -= dt;
+  }
+  ambient = ambient.filter(p => p.life > 0 && p.y < groundY + 2 && p.x > -4);
 }
 
 /* ---------- 11. Rendu ---------- */
-const SKY = ['#0f0424', '#2a0d52', '#4b1a7a', '#7b2f8f', '#c4577f'];
+// Couleur du ciel d'un monde à une hauteur t (0 = haut, 1 = horizon), en [r, g, b]
+function skyRgb(b, t) {
+  const sky = b.sky, s = t * (sky.length - 1), k = Math.min(Math.floor(s), sky.length - 2);
+  const A = hexToRgb(sky[k]), B = hexToRgb(sky[k + 1]), f = s - k;
+  return A.map((v, i) => v + (B[i] - v) * f);
+}
 
 function drawSky() {
-  // Dégradé en bandes, façon palette rétro
+  // Dégradé en bandes, façon palette rétro, avec fondu entre l'ancien et le nouveau monde
   const bands = 16, bh = Math.ceil(groundY / bands);
+  const from = BIOMES[prevBiome], to = BIOMES[curBiome];
   for (let i = 0; i < bands; i++) {
-    const s = (i / (bands - 1)) * (SKY.length - 1), k = Math.min(Math.floor(s), SKY.length - 2);
-    ctx.fillStyle = mixColor(SKY[k], SKY[k + 1], s - k);
+    const t = i / (bands - 1), A = skyRgb(from, t), B = skyRgb(to, t);
+    ctx.fillStyle = `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * biomeBlend)).join(',')})`;
     ctx.fillRect(-10, i * bh - (i === 0 ? 10 : 0), W + 20, bh + (i === 0 ? 10 : 0));
   }
+}
+
+// Dessine "draw(biome)" pour l'ancien monde puis le nouveau par-dessus en fondu
+function withBiomeFade(draw) {
+  if (biomeBlend < 1) { draw(BIOMES[prevBiome]); ctx.globalAlpha = biomeBlend; }
+  draw(BIOMES[curBiome]);
+  ctx.globalAlpha = 1;
+}
+
+// Particules d'ambiance (braises, neige, feux follets)
+function drawAmbient() {
+  for (const p of ambient) {
+    ctx.globalAlpha = clamp(p.life, 0, 1) * (BIOMES[curBiome].ambient === 'wisps' ? 0.5 + 0.5 * Math.sin(time * 6 + p.x) : 1);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Nom du nouveau monde, en gros au milieu de l'écran pendant quelques secondes
+function drawBanner() {
+  if (bannerT <= 0) return;
+  const b = BIOMES[curBiome];
+  ctx.globalAlpha = clamp(Math.min(bannerT, 2.6 - bannerT) * 3, 0, 1); // apparaît puis disparaît
+  const y0 = Math.round(H * 0.24);
+  text('NOUVEAU MONDE', W / 2, y0, 8, '#ffffff');
+  // On coupe le nom en lignes qui tiennent dans l'écran (lettres de 16 px)
+  const maxChars = Math.floor((W - 8) / 16), lines = [];
+  for (const word of b.name.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last && (last + ' ' + word).length <= maxChars) lines[lines.length - 1] = last + ' ' + word;
+    else lines.push(word);
+  }
+  lines.forEach((l, i) => text(l, W / 2, y0 + 14 + i * 20, 16, b.light));
+  ctx.globalAlpha = 1;
 }
 
 function drawStars() {
@@ -808,7 +951,7 @@ function drawStars() {
     if (a < 0.15) continue;
     const x = Math.round((((s.x - scroll * 0.02) % W) + W) % W), y = Math.round(s.y);
     ctx.globalAlpha = a;
-    ctx.fillStyle = s.big ? '#fff6d0' : '#d9ccff';
+    ctx.fillStyle = s.big ? '#fff6d0' : BIOMES[curBiome].star;
     ctx.fillRect(x, y, 1, 1);
     if (s.big && a > 0.7) { ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); } // étoile en croix
   }
@@ -817,36 +960,41 @@ function drawStars() {
 
 function drawMoon() {
   const mx = Math.round(W * 0.74), my = Math.round(Math.min(H * 0.15, 46));
-  ctx.globalAlpha = 0.06; pixelCircle(ctx, mx, my, 26, '#f6ecc9');
-  ctx.globalAlpha = 0.08; pixelCircle(ctx, mx, my, 18, '#f6ecc9');
+  const glow = BIOMES[curBiome].moon[0];
+  ctx.globalAlpha = 0.06; pixelCircle(ctx, mx, my, 26, glow);
+  ctx.globalAlpha = 0.08; pixelCircle(ctx, mx, my, 18, glow);
   ctx.globalAlpha = 1;
-  ctx.drawImage(MOON, mx - 15, my - 15);
+  withBiomeFade(b => ctx.drawImage(b.moonImg, mx - 15, my - 15));
 }
 
 // Couche de décor qui défile à "factor" fois la vitesse du jeu (parallaxe)
-function drawLayer(img, factor) {
+// key = 'mountains', 'castles' ou 'trees'
+function drawLayer(key, factor) {
   const off = Math.floor((scroll * factor) % LAYER_W);
-  const y = groundY - img.height;
-  for (let x = -off; x < W; x += LAYER_W) ctx.drawImage(img, x, y);
+  withBiomeFade(b => {
+    const img = b.layers[key], y = groundY - img.height;
+    for (let x = -off; x < W; x += LAYER_W) ctx.drawImage(img, x, y);
+  });
 }
 
 function drawTowers() {
   for (const t of towers) {
-    const x = Math.round(t.x);
+    const x = Math.round(t.x), b = BIOMES[t.biome || 0]; // chaque tour a le style de son monde
     const top = t.gapY - t.gap / 2, bot = t.gapY + t.gap / 2;
     // Tour du haut (le chapiteau est retourné, créneaux vers le bas)
-    if (top > 0) ctx.drawImage(TOWER_BODY, 0, 0, TW, top, x, 0, TW, top);
-    ctx.save(); ctx.translate(x - 4, top); ctx.scale(1, -1); ctx.drawImage(TOWER_CAP, 0, 0); ctx.restore();
+    if (top > 0) ctx.drawImage(b.towerBody, 0, 0, TW, top, x, 0, TW, top);
+    ctx.save(); ctx.translate(x - 4, top); ctx.scale(1, -1); ctx.drawImage(b.towerCap, 0, 0); ctx.restore();
     // Tour du bas
     const bh = groundY - bot;
-    ctx.drawImage(TOWER_BODY, 0, 0, TW, bh, x, bot, TW, bh);
-    ctx.drawImage(TOWER_CAP, x - 4, bot);
+    ctx.drawImage(b.towerBody, 0, 0, TW, bh, x, bot, TW, bh);
+    ctx.drawImage(b.towerCap, x - 4, bot);
     // Fenêtre allumée qui vacille
     if (t.win && bh > 40) {
       const wx = x + TW / 2 - 2, wy = bot + 20;
-      ctx.fillStyle = '#140f22'; ctx.fillRect(wx, wy, 4, 8); ctx.fillRect(wx + 1, wy - 1, 2, 1);
-      ctx.fillStyle = Math.sin(time * 9 + t.gapY) > -0.6 ? '#ffcf5a' : '#e89a3a';
+      ctx.fillStyle = b.stone[5]; ctx.fillRect(wx, wy, 4, 8); ctx.fillRect(wx + 1, wy - 1, 2, 1);
+      ctx.fillStyle = b.light; ctx.globalAlpha = Math.sin(time * 9 + t.gapY) > -0.6 ? 1 : 0.7;
       ctx.fillRect(wx + 1, wy + 1, 2, 6);
+      ctx.globalAlpha = 1;
     }
   }
 }
@@ -869,7 +1017,9 @@ function drawPickups() {
 
 function drawGround() {
   const off = Math.floor(scroll % 32);
-  for (let x = -off - 32; x < W + 32; x += 32) ctx.drawImage(GROUND_TILE, x, groundY);
+  withBiomeFade(b => {
+    for (let x = -off - 32; x < W + 32; x += 32) ctx.drawImage(b.groundTile, x, groundY);
+  });
 }
 
 function drawDragon() {
@@ -983,7 +1133,7 @@ function drawTitle() {
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
-  text('V1.1', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
+  text('V1.2', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
@@ -1065,9 +1215,10 @@ function draw() {
   drawSky();
   drawStars();
   drawMoon();
-  drawLayer(LAYERS.mountains, 0.1);  // très lent (loin)
-  drawLayer(LAYERS.castles, 0.25);
-  drawLayer(LAYERS.trees, 0.5);      // plus rapide (proche)
+  drawLayer('mountains', 0.1);  // très lent (loin)
+  drawLayer('castles', 0.25);
+  drawLayer('trees', 0.5);      // plus rapide (proche)
+  drawAmbient();
   drawTowers();
   drawPickups();
   drawGround();
@@ -1078,7 +1229,7 @@ function draw() {
 
   // Interface (ne tremble pas). Les boutons sont redessinés -> on vide la liste
   buttons = [];
-  if (state === 'play' || state === 'dying') drawScore();
+  if (state === 'play' || state === 'dying') { drawScore(); drawBanner(); }
   else if (state === 'title') drawTitle();
   else if (state === 'over') drawGameOver();
   else if (state === 'shop') drawShop();
