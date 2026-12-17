@@ -1,8 +1,8 @@
-# 🐉 Flappy Dragon — Version 1.2
+# 🐉 Flappy Dragon — Version 1.3
 
 > Prends ton envol à travers un royaume de châteaux enchantés !
 
-> 🆕 **Nouveau dans la V1.2 : 4 mondes à traverser ! Plus tu vas loin, plus le décor change.** Le jeu est encore au début, d'autres mises à jour arrivent.
+> 🆕 **Nouveau dans la V1.3 : 12 trophées à débloquer, chacun rapporte 10 gemmes !** Le jeu est encore au début, d'autres mises à jour arrivent.
 
 **Flappy Dragon** est un jeu d'arcade rétro au style *fantasy pixel art*. Tu incarnes un petit dragon vert qui doit voler de nuit, sous la lune, entre des tours de château en pierre. Bats des ailes au bon moment, faufile-toi dans les passages, ramasse des gemmes précieuses… et tente de décrocher la médaille **légendaire** !
 
@@ -22,6 +22,7 @@ Aucune installation : le jeu se lance directement dans le navigateur, sur **ordi
 | Couper / remettre le son | Touche **M** ou bouton *SON* | Bouton *SON* |
 | Plein écran | Touche **F** ou bouton *PLEIN ECRAN* | Bouton *PLEIN ECRAN* (Android) |
 | Ouvrir la boutique | Touche **B** ou bouton *BOUTIQUE* | Bouton *BOUTIQUE* |
+| Voir les trophées | Touche **T** ou bouton *TROPHEES* | Bouton *TROPHEES* |
 | Revenir au menu (après une partie) | Touche **Échap** ou bouton *MENU* | Bouton *MENU* |
 
 Le principe est simple, la maîtrise beaucoup moins : chaque battement d'ailes fait monter le dragon, et la gravité le ramène vers le sol. Touche une tour ou le sol… et c'est la chute !
@@ -47,6 +48,25 @@ Plus tu passes de tours, plus tu voyages loin. Le décor change alors en douceur
 | 🔥 Forêt en flammes | 15 tours | Ciel rouge, lune de sang, braises qui s'envolent |
 | ❄️ Montagnes de glace | 30 tours | Ciel bleu glacé, tours gelées, neige qui tombe |
 | 👻 Royaume des ombres | 50 tours | Nuit noire, lune verte, feux follets |
+
+## 🏆 Trophées
+
+12 trophées sont à débloquer. Chacun rapporte **10 gemmes** et s'annonce à l'écran avec une petite fanfare. Retrouve-les tous dans le menu **TROPHEES** :
+
+| Trophée | Comment l'obtenir |
+|---|---|
+| Premier envol | Passer une tour |
+| Chevalier | Faire un score de 30 |
+| Champion | Faire un score de 60 |
+| Légende | Faire un score de 100 |
+| Crache-feu | Atteindre la Forêt en flammes |
+| Brise-glace | Atteindre les Montagnes de glace |
+| Seigneur noir | Atteindre le Royaume des ombres |
+| Œil de lynx | Ramasser 3 saphirs dans une même partie |
+| Trésor | Gagner 200 gemmes au total |
+| Sauvé de justesse | Se faire sauver par un bouclier |
+| Collectionneur | Acheter un dragon dans la boutique |
+| Persévérant | Jouer 25 parties |
 
 ## 🏅 Médailles
 
@@ -98,6 +118,12 @@ icons/       → l'icône du jeu
 ```
 
 ## 📝 Mises à jour
+
+### V1.3 — 17 décembre 2026
+- **12 trophées** à débloquer (score, mondes, gemmes, bouclier, boutique, parties jouées)
+- Chaque trophée rapporte **10 gemmes**
+- Annonce « NOUVEAU TROPHEE » avec une petite fanfare
+- Nouveau menu **TROPHEES** sur l'écran titre (touche T)
 
 ### V1.2 — 6 décembre 2026
 - **4 mondes** à traverser : Nuit violette, Forêt en flammes (15 tours), Montagnes de glace (30 tours) et Royaume des ombres (50 tours)

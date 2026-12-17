@@ -421,6 +421,8 @@ const Sound = {
   shieldBreak() { this.noise(0.25, 0.18); this.tone(900, 0.3, { to: 150, vol: 0.08 }); },
   // Petit jingle mystérieux quand on entre dans un nouveau monde
   biome()  { [392, 466, 587, 784, 932].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', vol: 0.1, delay: i * 0.09 })); },
+  // Petite fanfare quand on débloque un trophée
+  trophy() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, 0.12, { type: 'square', vol: 0.06, delay: i * 0.07 })); },
   death()  { this.noise(0.45, 0.28); this.tone(440, 0.7, { type: 'sawtooth', to: 40, vol: 0.12, delay: 0.05 }); },
 };
 
@@ -526,6 +528,9 @@ function loadStr(key, def) { try { return localStorage.getItem(key) || def; } ca
 function loadList(key, def) {
   try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : def; } catch (e) { return def; }
 }
+function loadObj(key) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+}
 
 /* ---------- 7. État du jeu ---------- */
 const canvas = document.getElementById('game');
@@ -534,7 +539,7 @@ let W = 180, H = 256, groundY = 232;
 let stars = [];
 
 const dragon = { x: 60, y: 120, vy: 0, angle: 0, anim: 0, flapT: 0, shield: false, invuln: 0 };
-let state = 'title';          // 'title' | 'play' | 'dying' | 'over'
+let state = 'title';          // 'title' | 'play' | 'dying' | 'over' | 'shop' | 'trophies'
 let stateTime = 0, time = 0;
 let towers = [], pickups = [], particles = [], floaters = [];
 let score = 0, passed = 0, best = loadNum('flappyDragonBest'), newBest = false, medal = null;
@@ -556,6 +561,57 @@ let shopIndex = 0;   // dragon affiché dans la boutique
 let runGems = 0;     // gemmes gagnées pendant la partie en cours
 let buttons = [];    // boutons cliquables à l'écran (recalculés à chaque image)
 const currentSkin = () => SKINS.find(s => s.id === skinId) || SKINS[0];
+
+/* ---------- Trophées (succès à débloquer) ---------- */
+// Statistiques gardées d'une partie à l'autre : nombre de parties et gemmes gagnées au total.
+// Pour les anciens joueurs, on estime les gemmes déjà gagnées (cagnotte + dragons achetés).
+let stats = Object.assign(
+  { games: 0, gems: wallet + SKINS.filter(s => owned.includes(s.id)).reduce((t, s) => t + s.price, 0) },
+  loadObj('flappyDragonStats')
+);
+let trophies = loadList('flappyDragonTrophies', []); // identifiants des trophées débloqués
+let runSapphires = 0, runShieldBreaks = 0;           // compteurs de la partie en cours
+let trophyPage = 0;                                  // page affichée dans l'écran des trophées
+let toasts = [];                                     // trophées à annoncer à l'écran (file d'attente)
+const TROPHY_REWARD = 10;                            // gemmes offertes par trophée
+
+// Chaque trophée : un nom, une phrase courte (max 18 lettres pour tenir à l'écran)
+// et une condition "test" vérifiée en permanence.
+const TROPHIES = [
+  { id: 'envol',      name: 'PREMIER ENVOL',     desc: 'PASSE UNE TOUR',     test: () => passed >= 1 },
+  { id: 'chevalier',  name: 'CHEVALIER',         desc: 'SCORE DE 30',        test: () => score >= 30 },
+  { id: 'champion',   name: 'CHAMPION',          desc: 'SCORE DE 60',        test: () => score >= 60 },
+  { id: 'legende',    name: 'LEGENDE',           desc: 'SCORE DE 100',       test: () => score >= 100 },
+  { id: 'feu',        name: 'CRACHE-FEU',        desc: 'FORET EN FLAMMES',   test: () => curBiome >= 1 },
+  { id: 'glace',      name: 'BRISE-GLACE',       desc: 'MONTAGNES DE GLACE', test: () => curBiome >= 2 },
+  { id: 'ombres',     name: 'SEIGNEUR NOIR',     desc: 'ROYAUME DES OMBRES', test: () => curBiome >= 3 },
+  { id: 'lynx',       name: 'OEIL DE LYNX',      desc: '3 SAPHIRS/PARTIE',   test: () => runSapphires >= 3 },
+  { id: 'tresor',     name: 'TRESOR',            desc: 'GAGNE 200 GEMMES',   test: () => stats.gems >= 200 },
+  { id: 'justesse',   name: 'SAUVE DE JUSTESSE', desc: 'BOUCLIER BRISE',     test: () => runShieldBreaks >= 1 },
+  { id: 'collection', name: 'COLLECTIONNEUR',    desc: 'ACHETE UN DRAGON',   test: () => owned.length >= 2 },
+  { id: 'perseverant',name: 'PERSEVERANT',       desc: 'JOUE 25 PARTIES',    test: () => stats.games >= 25 },
+];
+const TROPHIES_PER_PAGE = 4;
+const trophyPages = () => Math.ceil(TROPHIES.length / TROPHIES_PER_PAGE);
+
+// Petite coupe en pixel art : dorée si débloquée, grise sinon
+const CUP_ROWS = ['.yyyyyyy.', 'yylyyyydy', 'y.lyyyd.y', '.ylyyyyd.', '..lyyyd..', '...yyd...', '....d....', '..yyyyd..', '.ddddddd.'];
+const CUP_GOLD = spriteCanvas(CUP_ROWS, { y: '#ffd23f', l: '#fff3a0', d: '#b8860b' });
+const CUP_LOCK = spriteCanvas(CUP_ROWS, { y: '#4a3a66', l: '#5a4a78', d: '#2e2244' });
+
+function saveStats() { save('flappyDragonStats', JSON.stringify(stats)); }
+
+// Vérifie tous les trophées pas encore obtenus (appelée à chaque image, c'est très léger)
+function checkTrophies() {
+  for (const t of TROPHIES) {
+    if (trophies.includes(t.id) || !t.test()) continue;
+    trophies.push(t.id);                                   // débloqué !
+    save('flappyDragonTrophies', JSON.stringify(trophies));
+    wallet += TROPHY_REWARD; save('flappyDragonGems', wallet); // petite récompense
+    toasts.push({ trophy: t, life: 3 });                   // on l'annonce à l'écran
+    Sound.trophy();
+  }
+}
 
 /* ---------- 8. Adaptation à la taille de l'écran ---------- */
 function resize() {
@@ -604,6 +660,8 @@ function startGame() {
   towers = []; pickups = []; particles = []; floaters = [];
   resetBiome();
   score = 0; passed = 0; newBest = false; medal = null; runGems = 0;
+  runSapphires = 0; runShieldBreaks = 0;
+  stats.games++; saveStats();               // une partie de plus au compteur
   speed = CFG.SPEED_START;
   Object.assign(dragon, { y: Math.round(H * 0.42), vy: 0, angle: 0, shield: false, invuln: 0 });
   state = 'play'; stateTime = 0;
@@ -676,6 +734,7 @@ function addScore(n) { score += n; scorePop = 1; }
 function breakShield() {
   dragon.shield = false;
   dragon.invuln = 1.2;
+  runShieldBreaks++;                        // pour le trophée "SAUVE DE JUSTESSE"
   dragon.vy = CFG.FLAP * 0.8;
   shake = 3;
   Sound.shieldBreak();
@@ -713,6 +772,15 @@ function goMenu() {
 function closeShop() {
   state = 'title'; stateTime = 0;
   Sound.tone(440, 0.06, { vol: 0.06 });
+}
+// Écran des trophées
+function openTrophies() {
+  state = 'trophies'; stateTime = 0; trophyPage = 0;
+  Sound.tone(660, 0.06, { vol: 0.06 });
+}
+function trophyMove(dir) {
+  trophyPage = (trophyPage + dir + trophyPages()) % trophyPages();
+  Sound.tone(520, 0.05, { vol: 0.06 });
 }
 // Passer au dragon précédent (-1) ou suivant (+1), en boucle
 function shopMove(dir) {
@@ -787,6 +855,8 @@ function updatePlay(dt) {
         addScore(gem.value);
         wallet += gem.value; runGems += gem.value;   // les gemmes vont aussi dans la cagnotte
         save('flappyDragonGems', wallet);
+        stats.gems += gem.value; saveStats();        // total de gemmes gagnées (trophée TRESOR)
+        if (p.type === 'sapphire') runSapphires++;
         Sound.gem();
         emit(p.x, py, 16, gem.colors, { speed: [30, 95], life: [0.3, 0.6] });
         floatText(p.x, py - 10, '+' + gem.value, gem.colors[0]);
@@ -842,13 +912,20 @@ function update(dt) {
          { speed: [5, 20], angle: [Math.PI * 0.8, Math.PI * 1.2], life: [0.3, 0.6] });
   }
 
-  if (state === 'shop') scroll += 20 * dt; // le décor défile doucement derrière la boutique
+  if (state === 'shop' || state === 'trophies') scroll += 20 * dt; // le décor défile doucement derrière la boutique
   else if (state === 'title') {
     scroll += 30 * dt;
     dragon.y = Math.round(H * 0.42) + Math.sin(time * 3) * 5;
     dragon.angle = Math.sin(time * 3 + 1) * 0.08;
   } else if (state === 'play') updatePlay(dt);
   else if (state === 'dying') updateDying(dt);
+
+  // Trophées : on vérifie les conditions, puis on fait vieillir les annonces
+  checkTrophies();
+  if (toasts.length && !menuScreen()) {    // en pause dans la boutique et les trophées
+    toasts[0].life -= dt;                   // une seule annonce à la fois
+    if (toasts[0].life <= 0) toasts.shift();
+  }
 
   // Particules
   for (const p of particles) {
@@ -1128,16 +1205,61 @@ function drawShop() {
   drawButton('RETOUR', cx - 44, groundY - 21, 88, 18, closeShop);
 }
 
+// Écran des trophées : 4 trophées par page, flèches pour changer de page
+function drawTrophies() {
+  ctx.fillStyle = 'rgba(15,4,36,0.6)'; ctx.fillRect(0, 0, W, H); // assombrit le décor
+  text('TROPHEES', W / 2, 12, 16, '#ffd23f');
+  text(trophies.length + '/' + TROPHIES.length + ' DEBLOQUES', W / 2, 32, 8, '#c9b6ff');
+  text('+' + TROPHY_REWARD + ' GEMMES CHACUN', W / 2, 44, 8, '#ffb3c1');
+
+  const x0 = Math.round(W / 2 - 84); // colonne de 168 pixels centrée
+  const start = trophyPage * TROPHIES_PER_PAGE;
+  TROPHIES.slice(start, start + TROPHIES_PER_PAGE).forEach((t, i) => {
+    const y = 60 + i * 30, got = trophies.includes(t.id);
+    ctx.drawImage(got ? CUP_GOLD : CUP_LOCK, x0, y + 3);
+    text(t.name, x0 + 14, y, 8, got ? '#ffd23f' : '#8a7aa8', 'left');
+    text(t.desc, x0 + 14, y + 11, 8, got ? '#ffffff' : '#5e4f7a', 'left');
+  });
+
+  // Changement de page
+  const ny = 60 + TROPHIES_PER_PAGE * 30;
+  drawButton('<', W / 2 - 50, ny, 24, 18, () => trophyMove(-1));
+  text((trophyPage + 1) + '/' + trophyPages(), W / 2, ny + 5, 8, '#c9b6ff');
+  drawButton('>', W / 2 + 26, ny, 24, 18, () => trophyMove(1));
+
+  drawButton('RETOUR', W / 2 - 44, groundY - 21, 88, 18, closeShop);
+}
+
+// Boutique et trophées : écrans où l'annonce attend qu'on en sorte (pour ne pas cacher les boutons)
+const menuScreen = () => state === 'shop' || state === 'trophies';
+
+// Annonce "NOUVEAU TROPHEE" : en bas pendant la partie, en haut sur les autres écrans
+function drawToast() {
+  const t = toasts[0];
+  if (!t || menuScreen()) return;
+  const appear = Math.min(1, (3 - t.life) / 0.25, t.life / 0.25); // entrée et sortie en glissant
+  const w = Math.min(W - 12, 168), h = 22; // assez fin pour passer au-dessus de GAME OVER
+  const x = Math.round((W - w) / 2);
+  const playing = state === 'play' || state === 'dying';
+  const y = Math.round(playing ? groundY - 28 + (1 - appear) * 36 : 2 - (1 - appear) * 30);
+  drawPanel(x, y, w, h);
+  ctx.drawImage(CUP_GOLD, x + 6, y + 7);
+  text('NOUVEAU TROPHEE', x + 20, y + 3, 8, '#ffb3c1', 'left');
+  text(t.trophy.name, x + 20, y + 12, 8, '#ffd23f', 'left');
+}
+
 function drawTitle() {
   drawWallet(8, 8);
   const ty = Math.round(H * 0.15 + Math.sin(time * 2) * 2);
   text('FLAPPY', W / 2, ty, 16, '#ffd23f');
   text('DRAGON', W / 2, ty + 22, 16, '#ff7b54');
-  text('V1.2', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
+  text('V1.3', W / 2, ty + 44, 8, '#c9b6ff'); // numéro de version
   const py = Math.round(H * 0.62);
   if (Math.floor(time * 2) % 2 === 0) text('APPUIE POUR JOUER', W / 2, py, 8, '#ffffff');
   if (best > 0) text('MEILLEUR: ' + best, W / 2, py + 16, 8, '#c9b6ff');
-  drawButton('BOUTIQUE', W / 2 - 44, py + 30, 88, 18, openShop);
+  // Deux boutons côte à côte : boutique et trophées
+  drawButton('BOUTIQUE', W / 2 - 80, py + 30, 76, 18, openShop);
+  drawButton('TROPHEES', W / 2 + 4, py + 30, 76, 18, openTrophies);
   text('(C) 2026 KXZEDMAA', W / 2, groundY - 14, 8, '#ffd23f'); // signature de l'auteur
   text('CLIC/ESPACE/TOUCHER', W / 2, groundY + 10, 8, '#e0d4ff');
 }
@@ -1222,7 +1344,7 @@ function draw() {
   drawTowers();
   drawPickups();
   drawGround();
-  if (state !== 'shop') drawDragon(); // dans la boutique, on montre le grand dragon à la place
+  if (state !== 'shop' && state !== 'trophies') drawDragon(); // dans la boutique, on montre le grand dragon à la place
   drawParticles();
   drawFloaters();
   ctx.restore();
@@ -1233,6 +1355,8 @@ function draw() {
   else if (state === 'title') drawTitle();
   else if (state === 'over') drawGameOver();
   else if (state === 'shop') drawShop();
+  else if (state === 'trophies') drawTrophies();
+  drawToast();
 
   // Flash blanc à la mort
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.8})`; ctx.fillRect(0, 0, W, H); }
@@ -1267,6 +1391,14 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'Escape' || e.code === 'KeyB') closeShop();
     return;
   }
+  // Clavier dans les trophées : flèches pour changer de page, Échap/T pour sortir
+  if (state === 'trophies') {
+    if (e.code === 'ArrowLeft') trophyMove(-1);
+    else if (e.code === 'ArrowRight') trophyMove(1);
+    else if (e.code === 'Escape' || e.code === 'KeyT') closeShop();
+    return;
+  }
+  if (e.code === 'KeyT' && state === 'title') { Sound.init(); openTrophies(); return; } // touche T = trophées
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
     if (!e.repeat) press();
