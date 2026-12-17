@@ -1,19 +1,15 @@
-/* Page plein écran, sans marge ni défilement */
 html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
   background: #0f0424;
   font-family: "Press Start 2P", monospace;
-  /* empêche la sélection / le menu "loupe" sur mobile */
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Le canvas a une petite résolution (ex. 180x256) :
-   on l'étire à toute la fenêtre en gardant des pixels nets. */
 #game {
   position: fixed;
   inset: 0;
@@ -22,11 +18,10 @@ html, body {
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  touch-action: none; /* pas de scroll / zoom au toucher */
+  touch-action: none;
   cursor: pointer;
 }
 
-/* Colonne de boutons en haut à droite (son + plein écran) */
 #hud {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
@@ -38,7 +33,6 @@ html, body {
   gap: 12px;
 }
 
-/* Boutons style pixel */
 .pixel-btn {
   padding: 8px 10px;
   font-family: inherit;
@@ -54,7 +48,6 @@ html, body {
 .pixel-btn.off { color: #8a7aa8; border-color: #6a5a88; }
 .hidden { display: none !important; }
 
-/* Astuce iPhone : ajouter le jeu à l'écran d'accueil */
 #ios-tip {
   position: fixed;
   left: 50%;
